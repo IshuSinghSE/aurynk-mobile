@@ -5,6 +5,8 @@
  */
 package org.kde.kdeconnect.ui
 
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.tween
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -30,6 +32,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.kde.kdeconnect.BackgroundService
 import org.kde.kdeconnect.Device
@@ -59,6 +62,7 @@ class DeviceFragment : BaseFragment<ActivityDeviceBinding>() {
         private const val ARG_DEVICE_ID = "deviceId"
         private const val ARG_FROM_DEVICE_LIST = "fromDeviceList"
         private const val TAG = "KDE/DeviceFragment"
+        private const val CONNECT_GRACE_MILLIS = 6000L
         fun newInstance(deviceId: String, fromDeviceList: Boolean): DeviceFragment {
             val frag = DeviceFragment().apply {
                 arguments = Bundle().apply {
@@ -78,6 +82,10 @@ class DeviceFragment : BaseFragment<ActivityDeviceBinding>() {
     private val device by lazy { KdeConnect.getInstance().getDevice(deviceId) }
 
     private val viewModel by viewModels<DeviceViewModel>()
+
+    /** True just after opening, while a paired computer may still be on its way to connecting. */
+    private var connecting = true
+    private var wasReachable = false
 
     override fun onInflateBinding(
         inflater: LayoutInflater,
@@ -108,6 +116,22 @@ class DeviceFragment : BaseFragment<ActivityDeviceBinding>() {
             viewLifecycleOwner.lifecycleScope.launch {
                 viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
                     nameFlow.collect { refreshUI() }
+                }
+            }
+            viewLifecycleOwner.lifecycleScope.launch {
+                viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                    isReachableFlow.collect { reachable ->
+                        // Not on connecting: the Connecting screen would turn into the offline one while it fades out
+                        if (reachable) wasReachable = true else if (wasReachable) connecting = false
+                        refreshUI()
+                    }
+                }
+            }
+            viewLifecycleOwner.lifecycleScope.launch {
+                delay(CONNECT_GRACE_MILLIS)
+                if (connecting && !isReachable) {
+                    connecting = false
+                    refreshUI()
                 }
             }
         } ?: run { // device is null
@@ -181,7 +205,9 @@ class DeviceFragment : BaseFragment<ActivityDeviceBinding>() {
 
                     when (device.pairStatus) {
                         PairingHandler.PairState.Paired -> {
-                            if (device.isReachable) {
+                            // Fade between the states so connecting doesn't flash
+                            Crossfade(targetState = device.isReachable, animationSpec = tween(450), label = "connection") { reachable ->
+                            if (reachable) {
                                 val pluginsWithButtons =
                                     device.loadedPlugins.values.flatMap { plugin -> plugin.getUiButtons() } +
                                         device.getPlugin<PingPlugin>()?.getUiMenuEntries().orEmpty().map {
@@ -234,6 +260,7 @@ class DeviceFragment : BaseFragment<ActivityDeviceBinding>() {
                             } else {
                                 DeviceSheets(sheet, device.name, "", "", "", emptyList(), { sheet = it }, {}, appSettings, unpair)
                                 DeviceErrorScreen(
+                                    connecting = connecting,
                                     title = "${device.name} is offline",
                                     message = "Check that it is awake and on the same Wi‑Fi.",
                                     isRefreshing = isRefreshing,
@@ -242,6 +269,7 @@ class DeviceFragment : BaseFragment<ActivityDeviceBinding>() {
                                     onSettings = appSettings,
                                     onUnpair = { sheet = DeviceSheet.Unpair },
                                 )
+                            }
                             }
                         }
 

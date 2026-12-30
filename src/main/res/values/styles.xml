@@ -5,9 +5,13 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
 -->
 
 <resources xmlns:tools="http://schemas.android.com/tools">
+    <color name="aurynk_base">#0C0D18</color>
     <!-- NoActionBar because we use a Toolbar widget as ActionBar -->
     <style name="KdeConnectThemeBase" parent="Theme.Material3.Dark.NoActionBar">
         <item name="android:colorBackground">#0C0D18</item>
+        <!-- The launch screen, so startup doesn't flash black -->
+        <item name="android:windowBackground">@color/aurynk_base</item>
+        <item name="android:windowSplashScreenBackground" tools:targetApi="31">@color/aurynk_base</item>
         <item name="colorSurface">#0C0D18</item>
         <item name="colorSurfaceContainerLow">#14162A</item>
         <item name="colorSurfaceContainer">#14162A</item>
