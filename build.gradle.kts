@@ -39,7 +39,7 @@ android {
     namespace = "org.kde.kdeconnect_tp"
     compileSdk = 37
     defaultConfig {
-        applicationId = "org.kde.kdeconnect_tp"
+        applicationId = "com.aurynk.companion"
         minSdk = 23 // https://apilevels.com/
         targetSdk = 37
         versionCode = 13708
@@ -92,6 +92,13 @@ android {
         getByName("release") {
             isMinifyEnabled = true
             isShrinkResources = true
+        }
+        // Optimised like a release, but signed and named like debug, so it installs over the debug build.
+        create("fast") {
+            initWith(getByName("release"))
+            signingConfig = signingConfigs.getByName("debug")
+            applicationIdSuffix = ".debug"
+            versionNameSuffix = "-fast"
         }
     }
     lint {

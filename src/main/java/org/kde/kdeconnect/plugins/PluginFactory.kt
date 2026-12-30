@@ -14,10 +14,18 @@ object PluginFactory {
 
     private var pluginInfo: Map<String, PluginInfo> = mapOf()
 
+    // Aurynk only loads the features its desktop app works with. A plugin left out here is neither
+    // run nor announced to computers. See docs/MOBILE_FEATURES.md in the Aurynk repository.
+    private val shippedPlugins = setOf(
+        "BatteryPlugin", "ClipboardPlugin", "SharePlugin", "NotificationsPlugin",
+        "PingPlugin", "FindMyPhonePlugin",
+    )
+
     fun initPluginInfo(context: Context) {
         try {
             pluginInfo = com.albertvaka.classindexksp.LoadablePlugin
                 .asSequence()
+                .filter { it.java.simpleName in shippedPlugins }
                 .map { it.java.getDeclaredConstructor().newInstance() as Plugin }
                 .onEach { it.setContext(context, null) }
                 .associate { Pair(it.pluginKey, PluginInfo(it)) }

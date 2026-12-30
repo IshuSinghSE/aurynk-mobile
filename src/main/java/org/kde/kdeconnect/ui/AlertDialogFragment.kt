@@ -6,6 +6,16 @@
 
 package org.kde.kdeconnect.ui
 
+import android.graphics.Color
+import android.view.Gravity
+import android.view.LayoutInflater
+import android.view.View
+import android.view.ViewGroup
+import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.res.stringResource
+import androidx.core.graphics.drawable.toDrawable
+import org.kde.kdeconnect.ui.compose.KdeTheme
+import org.kde.kdeconnect.ui.compose.components.AurynkPrompt
 import android.annotation.SuppressLint
 import android.app.Dialog
 import android.content.DialogInterface
@@ -48,6 +58,9 @@ open class AlertDialogFragment : DialogFragment() {
 
     @SuppressLint("ResourceType")
     override fun onCreateDialog(savedInstanceState: Bundle?): Dialog {
+        // Plain title and message dialogs are drawn by onCreateView
+        if (customViewResId == 0) return super.onCreateDialog(savedInstanceState)
+
         val titleString = if (titleResId > 0) getString(titleResId) else title
 
         val builder = MaterialAlertDialogBuilder(requireContext())
@@ -67,8 +80,33 @@ open class AlertDialogFragment : DialogFragment() {
         return builder.create()
     }
 
+    override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View? {
+        if (customViewResId != 0) return null
+        return ComposeView(requireContext()).apply {
+            setContent {
+                KdeTheme(context) {
+                    AurynkPrompt(
+                        title = if (titleResId > 0) stringResource(titleResId) else title.orEmpty(),
+                        message = if (messageResId > 0) stringResource(messageResId) else "",
+                        positive = if (positiveButtonResId != 0) stringResource(positiveButtonResId) else null,
+                        negative = if (negativeButtonResId != 0) stringResource(negativeButtonResId) else null,
+                        onPositive = { if (callback?.onPositiveButtonClicked() != false) dismiss() },
+                        onNegative = { callback?.onNegativeButtonClicked(); dismiss() },
+                    )
+                }
+            }
+        }
+    }
+
     override fun onStart() {
         super.onStart()
+        if (customViewResId == 0) {
+            dialog?.window?.apply {
+                setBackgroundDrawable(Color.TRANSPARENT.toDrawable())
+                setGravity(Gravity.BOTTOM)
+                setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+            }
+        }
         val dialog = dialog as? AlertDialog ?: return
         // Set custom click listeners to prevent auto-dismiss
         if (positiveButtonResId != 0) {

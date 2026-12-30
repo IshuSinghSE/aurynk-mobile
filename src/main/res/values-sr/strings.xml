@@ -1,6 +1,5 @@
 <?xml version='1.0' encoding='utf-8'?>
 <resources>
-  <string name="kde_connect">КДЕ‑конекција</string>
   <string name="manifest_label_share">Пошаљи на уређај</string>
   <string name="foreground_notification_no_devices">Нема повезаних уређаја</string>
   <string name="foreground_notification_devices">Повезани уређаји: %s</string>

@@ -6,6 +6,15 @@
 
 package org.kde.kdeconnect.ui.compose.screen.device
 
+import org.kde.kdeconnect.ui.compose.components.TopBar
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.sp
+import org.kde.kdeconnect.ui.compose.components.Aurynk
+import org.kde.kdeconnect.ui.compose.components.Headline
+import org.kde.kdeconnect.ui.compose.components.Orb
+import org.kde.kdeconnect.ui.compose.components.PillButton
+import org.kde.kdeconnect.ui.compose.components.ScreenColumn
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -38,7 +47,8 @@ fun DevicePairingScreen(
     pairMessage: String? = null,
     onRequestPairing: () -> Unit,
     onAcceptPairing: () -> Unit,
-    onRejectPairing: () -> Unit
+    onRejectPairing: () -> Unit,
+    onBack: () -> Unit = {}
 ) {
     DevicePairingScreenContent(
         pairStatus = pairStatus,
@@ -46,7 +56,8 @@ fun DevicePairingScreen(
         pairMessage = pairMessage,
         onRequestPairing = onRequestPairing,
         onAcceptPairing = onAcceptPairing,
-        onRejectPairing = onRejectPairing
+        onRejectPairing = onRejectPairing,
+        onBack = onBack
     )
 }
 
@@ -57,80 +68,60 @@ private fun DevicePairingScreenContent(
     pairMessage: String? = null,
     onRequestPairing: () -> Unit,
     onAcceptPairing: () -> Unit,
-    onRejectPairing: () -> Unit
+    onRejectPairing: () -> Unit,
+    onBack: () -> Unit = {}
 ) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(all = 16.dp)
-    ) {
-        val finalPairMessage = pairMessage ?: when (pairStatus) {
-            PairingHandler.PairState.NotPaired -> stringResource(id = R.string.device_not_paired)
-            else -> stringResource(id = R.string.pair_requested)
-        }
+    val failed = pairMessage != null && pairStatus == PairingHandler.PairState.NotPaired
+    val tint = if (failed) Aurynk.Red else Aurynk.Blue
+    val title = when {
+        failed -> "Pairing failed"
+        pairStatus == PairingHandler.PairState.Requested -> "Request sent"
+        pairStatus == PairingHandler.PairState.RequestedByPeer -> "Pair with this computer?"
+        else -> "Not paired yet"
+    }
+    val subtitle = when {
+        pairMessage != null -> pairMessage
+        pairStatus == PairingHandler.PairState.Requested -> "Accept it on your computer and check the code matches."
+        pairStatus == PairingHandler.PairState.RequestedByPeer -> "Only accept your own computers. Check the code matches."
+        else -> stringResource(id = R.string.pairing_explanation)
+    }
 
-        KdeTitleMediumText(
-            text = finalPairMessage,
-            modifier = Modifier.padding(bottom = 8.dp)
-        )
-
-        KdeBodyMediumText(
-            text = stringResource(id = R.string.pairing_explanation),
-            modifier = Modifier.padding(bottom = 12.dp)
-        )
-
-        if (pairStatus != PairingHandler.PairState.NotPaired) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.padding(bottom = 8.dp)
-            ) {
-                Icon(
-                    painter = painterResource(id = R.drawable.ic_key),
-                    contentDescription = null,
-                    modifier = Modifier.padding(end = 5.dp),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+    ScreenColumn(
+        tint,
+        top = { TopBar(onBack = onBack) },
+        hero = {
+            Orb(
+                when {
+                    failed -> R.drawable.ic_warning
+                    pairStatus == PairingHandler.PairState.NotPaired -> R.drawable.ic_device_laptop_32dp
+                    else -> R.drawable.ic_key
+                },
+                tint,
+                pulse = pairStatus == PairingHandler.PairState.Requested,
+                shake = failed
+            )
+            Headline(title, subtitle)
+            if (pairStatus != PairingHandler.PairState.NotPaired) {
+                Text(
+                    verificationKey, Modifier.fillMaxWidth(), color = Aurynk.Text, fontSize = 34.sp,
+                    fontWeight = FontWeight.Bold, letterSpacing = 4.sp, textAlign = TextAlign.Center
                 )
-                KdeTitleMediumText(text = verificationKey)
             }
-        }
-
-        if (pairStatus == PairingHandler.PairState.Requested) {
-            CircularProgressIndicator(
-                modifier = Modifier
-                    .padding(vertical = 8.dp)
-                    .align(Alignment.CenterHorizontally)
+        },
+    ) {
+        Spacer(Modifier.weight(1f))
+        if (pairStatus == PairingHandler.PairState.NotPaired) {
+            PillButton(
+                if (failed) "Try again" else stringResource(R.string.request_pairing),
+                onRequestPairing, primary = true
             )
         }
-
-        if (pairStatus == PairingHandler.PairState.NotPaired) {
-            Button(
-                onClick = onRequestPairing,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Text(text = stringResource(id = R.string.request_pairing))
-            }
+        if (pairStatus == PairingHandler.PairState.Requested) {
+            PillButton(stringResource(R.string.cancel_pairing), onRejectPairing)
         }
-
         if (pairStatus == PairingHandler.PairState.RequestedByPeer) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(vertical = 4.dp)
-            ) {
-                Button(
-                    onClick = onAcceptPairing,
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Text(text = stringResource(id = R.string.pairing_accept))
-                }
-                Spacer(modifier = Modifier.width(8.dp))
-                Button(
-                    onClick = onRejectPairing,
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Text(text = stringResource(id = R.string.pairing_reject))
-                }
-            }
+            PillButton(stringResource(R.string.pairing_accept), onAcceptPairing, primary = true)
+            PillButton(stringResource(R.string.pairing_reject), onRejectPairing)
         }
     }
 }

@@ -5,6 +5,16 @@
  */
 package org.kde.kdeconnect.plugins.findmyphone
 
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.ComposeView
+import org.kde.kdeconnect.ui.compose.KdeTheme
+import org.kde.kdeconnect_tp.R
+import org.kde.kdeconnect.ui.compose.components.Aurynk
+import org.kde.kdeconnect.ui.compose.components.Headline
+import org.kde.kdeconnect.ui.compose.components.Orb
+import org.kde.kdeconnect.ui.compose.components.PillButton
+import org.kde.kdeconnect.ui.compose.components.ScreenColumn
 import android.os.Build
 import android.os.Bundle
 import android.view.WindowManager
@@ -22,12 +32,6 @@ class FindMyPhoneActivity : BaseActivity<ActivityFindMyPhoneBinding>() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        setSupportActionBar(binding.toolbarLayout.toolbar)
-        supportActionBar?.apply {
-            setDisplayHomeAsUpEnabled(true)
-            setDisplayShowHomeEnabled(true)
-        }
-
         deviceId = intent.getStringExtra(EXTRA_DEVICE_ID)
             ?: return finish()
 
@@ -44,7 +48,22 @@ class FindMyPhoneActivity : BaseActivity<ActivityFindMyPhoneBinding>() {
         }
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
 
-        binding.bFindMyPhone.setOnClickListener { finish() }
+        setContentView(ComposeView(this).apply {
+            setContent {
+                KdeTheme(context) {
+                    ScreenColumn(
+                        Aurynk.Blue,
+                        hero = {
+                            Orb(R.drawable.ic_device_phone_32dp, Aurynk.Blue, pulse = true)
+                            Headline("Your phone is here", "Your computer is ringing it.")
+                        },
+                    ) {
+                        Spacer(Modifier.weight(1f))
+                        PillButton("Found it", ::finish, primary = true)
+                    }
+                }
+            }
+        })
     }
 
     override fun onStart() {

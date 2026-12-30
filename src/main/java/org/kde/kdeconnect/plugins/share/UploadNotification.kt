@@ -36,6 +36,7 @@ internal class UploadNotification(private val device: Device, private val jobId:
     }
 
     fun cancel() {
+        update { it.copy(status = Transfer.Status.Cancelled) }
         notificationManager.cancel(notificationId)
     }
 
@@ -58,18 +59,23 @@ internal class UploadNotification(private val device: Device, private val jobId:
         builder.addAction(org.kde.kdeconnect_tp.R.drawable.ic_reject_pairing_24dp, device.context.getString(org.kde.kdeconnect_tp.R.string.cancel), cancelPendingIntent)
     }
 
+    private fun update(change: (Transfer) -> Transfer) = Transfers.update(jobId, false, device.name, change)
+
     fun setTitle(title: String) {
+        update { it.copy(title = title, detail = it.detail.ifEmpty { "To ${device.name}" }) }
         builder.setContentTitle(title)
         builder.setTicker(title)
     }
 
     fun setProgress(progress: Int, progressMessage: String) {
+        update { it.copy(progress = progress, detail = progressMessage) }
         builder.setProgress(100, progress, false)
         builder.setContentText(progressMessage)
         builder.setStyle(NotificationCompat.BigTextStyle().bigText(progressMessage))
     }
 
     fun setFinished(message: String) {
+        update { it.copy(status = Transfer.Status.Done, title = "Sent", detail = message) }
         builder = NotificationCompat.Builder(device.context, NotificationHelper.Channels.FILETRANSFER_UPLOAD)
         builder.setContentTitle(message)
             .setTicker(message)
@@ -89,6 +95,7 @@ internal class UploadNotification(private val device: Device, private val jobId:
 
     fun setFailed(message: String) {
         setFinished(message)
+        update { it.copy(status = Transfer.Status.Failed, title = "Couldn’t send") }
         builder.setSmallIcon(android.R.drawable.stat_notify_error)
             .setChannelId(NotificationHelper.Channels.FILETRANSFER_ERROR)
     }

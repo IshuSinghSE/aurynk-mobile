@@ -5,13 +5,18 @@
  */
 package org.kde.kdeconnect.ui
 
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.tween
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.saveable.rememberSaveable
+import org.kde.kdeconnect.ui.aurynk.AurynkActivity
+import org.kde.kdeconnect.ui.compose.screen.device.DeviceSheet
+import org.kde.kdeconnect.ui.compose.screen.device.DeviceSheets
 import android.os.Build
 import android.os.Bundle
 import android.util.Log
 import android.view.LayoutInflater
-import android.view.Menu
-import android.view.MenuInflater
-import android.view.MenuItem
 import android.view.View
 import android.view.ViewGroup
 import android.view.accessibility.AccessibilityEvent
@@ -21,16 +26,14 @@ import androidx.annotation.StringRes
 import androidx.annotation.UiThread
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.platform.ViewCompositionStrategy
-import androidx.compose.ui.res.stringResource
 import androidx.core.content.getSystemService
-import androidx.core.view.MenuProvider
 import androidx.fragment.app.viewModels
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import org.kde.kdeconnect.BackgroundService
 import org.kde.kdeconnect.Device
 import org.kde.kdeconnect.Device.PluginsChangedListener
@@ -41,7 +44,7 @@ import org.kde.kdeconnect.extensions.setupBottomPadding
 import org.kde.kdeconnect.helpers.security.SslHelper
 import org.kde.kdeconnect.plugins.Plugin
 import org.kde.kdeconnect.plugins.battery.BatteryPlugin
-import org.kde.kdeconnect.plugins.connectivityreport.ConnectivityReportPlugin
+import org.kde.kdeconnect.plugins.ping.PingPlugin
 import org.kde.kdeconnect.ui.compose.KdeTheme
 import org.kde.kdeconnect.ui.compose.screen.device.DeviceErrorScreen
 import org.kde.kdeconnect.ui.compose.screen.device.DevicePairingScreen
@@ -59,6 +62,7 @@ class DeviceFragment : BaseFragment<ActivityDeviceBinding>() {
         private const val ARG_DEVICE_ID = "deviceId"
         private const val ARG_FROM_DEVICE_LIST = "fromDeviceList"
         private const val TAG = "KDE/DeviceFragment"
+        private const val CONNECT_GRACE_MILLIS = 6000L
         fun newInstance(deviceId: String, fromDeviceList: Boolean): DeviceFragment {
             val frag = DeviceFragment().apply {
                 arguments = Bundle().apply {
@@ -79,6 +83,10 @@ class DeviceFragment : BaseFragment<ActivityDeviceBinding>() {
 
     private val viewModel by viewModels<DeviceViewModel>()
 
+    /** True just after opening, while a paired computer may still be on its way to connecting. */
+    private var connecting = true
+    private var wasReachable = false
+
     override fun onInflateBinding(
         inflater: LayoutInflater,
         container: ViewGroup?,
@@ -97,81 +105,6 @@ class DeviceFragment : BaseFragment<ActivityDeviceBinding>() {
         return ActivityDeviceBinding.inflate(inflater, container, false)
     }
 
-    private val menuProvider = object : MenuProvider {
-        override fun onCreateMenu(menu: Menu, menuInflater: MenuInflater) {
-            menu.clear()
-            val device = device ?: return
-
-            //Plugins button list
-            val menuEntries: Collection<Plugin.PluginUiMenuEntry> = if (device.isReachable) {
-                device.loadedPlugins.values.flatMap { it.getUiMenuEntries() }
-            } else {
-                emptyList()
-            }
-            for (p in menuEntries) {
-                menu.add(p.name).setOnMenuItemClickListener {
-                    p.onClick(requireActivity())
-                    true
-                }
-            }
-            if (device.isPaired || device.isReachable) {
-                val intent = PluginSettingsActivity.createIntent(requireActivity(), deviceId)
-                menu.add(R.string.device_menu_plugins).setOnMenuItemClickListener {
-                    startActivity(intent)
-                    true
-                }
-            }
-            if (device.isReachable) {
-                val builder = MaterialAlertDialogBuilder(requireContext())
-                builder.setTitle(requireContext().resources.getString(R.string.encryption_info_title))
-                builder.setPositiveButton(requireContext().resources.getString(R.string.ok)) { dialog, _ ->
-                    dialog.dismiss()
-                }
-                builder.setMessage(
-                    "${
-                        requireContext().resources.getString(R.string.my_device_fingerprint)
-                    } \n ${
-                        SslHelper.getCertificateHash(SslHelper.certificate)
-                    } \n\n ${
-                        requireContext().resources.getString(R.string.remote_device_fingerprint)
-                    } \n ${
-                        SslHelper.getCertificateHash(device.certificate)
-                    } \n\n ${
-                        requireContext().resources.getString(R.string.protocol_version)
-                    } ${
-                        device.protocolVersion
-                    }"
-                )
-                menu.add(R.string.encryption_info_title).setOnMenuItemClickListener {
-                    builder.show()
-                    true
-                }
-            }
-            if (device.isPaired) {
-                menu.add(R.string.device_menu_unpair).setOnMenuItemClickListener {
-                    device.apply {
-                        // Remove listener so buttons don't show for an instant before changing the view
-                        removePairingCallback(pairingCallback)
-                        removePluginsChangedListener(pluginsChangedListener)
-                        unpair()
-                    }
-                    (activity as? MainActivity)?.onDeviceSelected(null)
-                    true
-                }
-            }
-            if (device.pairStatus == PairingHandler.PairState.Requested) {
-                menu.add(R.string.cancel_pairing).setOnMenuItemClickListener {
-                    device.cancelPairing()
-                    true
-                }
-            }
-        }
-
-        override fun onMenuItemSelected(menuItem: MenuItem): Boolean {
-            return true
-        }
-    }
-
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
         binding.deviceView.setupBottomPadding()
@@ -182,14 +115,29 @@ class DeviceFragment : BaseFragment<ActivityDeviceBinding>() {
             addPluginsChangedListener(pluginsChangedListener)
             viewLifecycleOwner.lifecycleScope.launch {
                 viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
-                    nameFlow.collect { setActionBarTitle(it) }
+                    nameFlow.collect { refreshUI() }
+                }
+            }
+            viewLifecycleOwner.lifecycleScope.launch {
+                viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                    isReachableFlow.collect { reachable ->
+                        // Not on connecting: the Connecting screen would turn into the offline one while it fades out
+                        if (reachable) wasReachable = true else if (wasReachable) connecting = false
+                        refreshUI()
+                    }
+                }
+            }
+            viewLifecycleOwner.lifecycleScope.launch {
+                delay(CONNECT_GRACE_MILLIS)
+                if (connecting && !isReachable) {
+                    connecting = false
+                    refreshUI()
                 }
             }
         } ?: run { // device is null
             Log.e(TAG, "Trying to display a device fragment but the device is not present")
             (activity as? MainActivity)?.onDeviceSelected(null)
         }
-        activity?.addMenuProvider(menuProvider, viewLifecycleOwner)
         refreshUI()
     }
 
@@ -235,11 +183,7 @@ class DeviceFragment : BaseFragment<ActivityDeviceBinding>() {
         //Once in-app, there is no point in keep displaying the notification if any
         device.hidePairingNotification()
 
-        if (device.isPaired && device.isReachable) {
-            displayBatteryInfoIfPossible()
-        } else {
-            setActionBarSubtitle(null)
-        }
+        // The connected screen shows the computer's name itself
 
         binding.deviceView.apply {
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
@@ -248,11 +192,27 @@ class DeviceFragment : BaseFragment<ActivityDeviceBinding>() {
                     val isRefreshing by viewModel.isRefreshing.collectAsStateWithLifecycle()
                     val pairingErrorMessage by viewModel.pairingErrorMessage.collectAsStateWithLifecycle()
 
+                    var sheet by rememberSaveable { mutableStateOf(DeviceSheet.None) }
+                    val back = { (activity as? MainActivity)?.onDeviceSelected(null); Unit }
+                    val appSettings = { startActivity(AurynkActivity.intent(requireContext(), AurynkActivity.SETTINGS, deviceId)) }
+                    val unpair = {
+                        // Remove listeners so buttons don't show for an instant before changing the view
+                        device.removePairingCallback(pairingCallback)
+                        device.removePluginsChangedListener(pluginsChangedListener)
+                        device.unpair()
+                        back()
+                    }
+
                     when (device.pairStatus) {
                         PairingHandler.PairState.Paired -> {
-                            if (device.isReachable) {
+                            // Fade between the states so connecting doesn't flash
+                            Crossfade(targetState = device.isReachable, animationSpec = tween(450), label = "connection") { reachable ->
+                            if (reachable) {
                                 val pluginsWithButtons =
-                                    device.loadedPlugins.values.flatMap { plugin -> plugin.getUiButtons() }
+                                    device.loadedPlugins.values.flatMap { plugin -> plugin.getUiButtons() } +
+                                        device.getPlugin<PingPlugin>()?.getUiMenuEntries().orEmpty().map {
+                                            Plugin.PluginUiButton(it.name, R.drawable.ic_wifi, it.onClick)
+                                        }
                                 val pluginsNeedPermissions =
                                     device.pluginsWithoutPermissions.values.filter { plugin ->
                                         device.isPluginEnabled(plugin.pluginKey)
@@ -261,7 +221,25 @@ class DeviceFragment : BaseFragment<ActivityDeviceBinding>() {
                                     device.pluginsWithoutOptionalPermissions.values.filter { plugin ->
                                         device.isPluginEnabled(plugin.pluginKey)
                                     }
+                                DeviceSheets(
+                                    sheet = sheet,
+                                    deviceName = device.name,
+                                    ownFingerprint = SslHelper.getCertificateHash(SslHelper.certificate),
+                                    remoteFingerprint = SslHelper.getCertificateHash(device.certificate),
+                                    protocolVersion = device.protocolVersion.toString(),
+                                    extraEntries = device.loadedPlugins.values.filterNot { it is PingPlugin }
+                                        .flatMap { it.getUiMenuEntries() }
+                                        .map { entry -> entry.name to { entry.onClick(requireActivity()) } },
+                                    onShow = { sheet = it },
+                                    onFeatures = { startActivity(AurynkActivity.intent(requireContext(), AurynkActivity.FEATURES, deviceId)) },
+                                    onAppSettings = appSettings,
+                                    onUnpair = unpair,
+                                )
                                 PluginsScreen(
+                                    onBack = back,
+                                    onGear = { sheet = DeviceSheet.Menu },
+                                    deviceName = device.name,
+                                    status = connectionStatus(),
                                     pluginsWithButtons = pluginsWithButtons,
                                     pluginsNeedPermissions = pluginsNeedPermissions,
                                     pluginsNeedOptionalPermissions = pluginsNeedOptionalPermissions,
@@ -280,22 +258,33 @@ class DeviceFragment : BaseFragment<ActivityDeviceBinding>() {
                                     }
                                 )
                             } else {
+                                DeviceSheets(sheet, device.name, "", "", "", emptyList(), { sheet = it }, {}, appSettings, unpair)
                                 DeviceErrorScreen(
-                                    message = stringResource(id = R.string.unreachable_description),
+                                    connecting = connecting,
+                                    title = "${device.name} is offline",
+                                    message = "Check that it is awake and on the same Wi‑Fi.",
                                     isRefreshing = isRefreshing,
-                                    onRefresh = { refreshDevicesAction() }
+                                    onRefresh = { refreshDevicesAction() },
+                                    onBack = back,
+                                    onSettings = appSettings,
+                                    onUnpair = { sheet = DeviceSheet.Unpair },
                                 )
+                            }
                             }
                         }
 
                         else -> if (!device.isReachable) {
                             DeviceErrorScreen(
-                                message = stringResource(id = R.string.unreachable_unpaired_description),
+                                title = "Computer disappeared",
+                                message = "It is not reachable and was never paired.",
                                 isRefreshing = isRefreshing,
-                                onRefresh = { refreshDevicesAction() }
+                                onRefresh = { refreshDevicesAction() },
+                                onBack = back,
+                                onSettings = appSettings,
                             )
                         } else {
                             DevicePairingScreen(
+                                onBack = back,
                                 pairStatus = device.pairStatus,
                                 verificationKey = device.verificationKey ?: "",
                                 pairMessage = pairingErrorMessage,
@@ -323,7 +312,6 @@ class DeviceFragment : BaseFragment<ActivityDeviceBinding>() {
                 }
             }
         }
-        activity?.invalidateOptionsMenu()
     }
 
     private val pairingCallback: PairingHandler.PairingCallback =
@@ -363,45 +351,15 @@ class DeviceFragment : BaseFragment<ActivityDeviceBinding>() {
         }
 
 
-    /**
-     * This method tries to display status info (battery and connectivity) for the remote device.
-     */
-    private fun displayBatteryInfoIfPossible() {
-        val batteryPlugin = device?.getPlugin<BatteryPlugin>()
-        val connectivityPlugin = device?.getPlugin<ConnectivityReportPlugin>()
-
-        val batteryInfo = batteryPlugin?.remoteBatteryInfo
-        val batteryStatus = if (batteryInfo != null) {
-            @StringRes
-            val resId = when {
-                batteryInfo.isCharging -> R.string.battery_status_charging_format
-                BatteryPlugin.isLowBattery(batteryInfo) -> R.string.battery_status_low_format
-                else -> R.string.battery_status_format
-            }
-            activity?.getString(resId, batteryInfo.currentCharge)
-        } else {
-            null
+    /** "Connected", with the computer's battery when it has sent one. */
+    private fun connectionStatus(): String {
+        val battery = device?.getPlugin<BatteryPlugin>()?.remoteBatteryInfo ?: return "Connected"
+        @StringRes
+        val resId = when {
+            battery.isCharging -> R.string.battery_status_charging_format
+            BatteryPlugin.isLowBattery(battery) -> R.string.battery_status_low_format
+            else -> R.string.battery_status_format
         }
-
-        val connectivityInfoMap = connectivityPlugin?.remoteConnectivityInfo
-        val connectivityStatus = if (!connectivityInfoMap.isNullOrEmpty()) {
-            connectivityInfoMap.values
-                .map { it.networkType }
-                .filter { it.isNotEmpty() }
-                .distinct()
-                .joinToString(", ")
-                .ifEmpty { null }
-        } else {
-            null
-        }
-
-        val fullSubtitle = when {
-            batteryStatus != null && connectivityStatus != null -> "$batteryStatus  •  $connectivityStatus"
-            batteryStatus != null -> batteryStatus
-            connectivityStatus != null -> connectivityStatus
-            else -> null
-        }
-
-        setActionBarSubtitle(fullSubtitle)
+        return "Connected · " + getString(resId, battery.currentCharge)
     }
 }
