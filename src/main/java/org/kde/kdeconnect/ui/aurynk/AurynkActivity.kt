@@ -4,6 +4,10 @@
 
 package org.kde.kdeconnect.ui.aurynk
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.ui.Alignment
 import android.Manifest
 import android.content.Context
 import android.content.Intent
@@ -116,9 +120,9 @@ class AurynkActivity : ComponentActivity() {
 
 @Composable
 private fun Page(title: String, onBack: () -> Unit, content: LazyListScope.() -> Unit) {
+    Box(Modifier.fillMaxSize().aurynkBackground(Aurynk.Blue).safeDrawingPadding(), contentAlignment = Alignment.TopCenter) {
     LazyColumn(
-        modifier = Modifier.fillMaxSize().aurynkBackground(Aurynk.Blue).statusBarsPadding().navigationBarsPadding()
-            .padding(horizontal = 20.dp),
+        modifier = Modifier.widthIn(max = 600.dp).fillMaxSize().padding(horizontal = 20.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         item {
@@ -128,6 +132,7 @@ private fun Page(title: String, onBack: () -> Unit, content: LazyListScope.() ->
         }
         content()
         item { Spacer(Modifier.height(16.dp)) }
+    }
     }
 }
 
@@ -411,7 +416,7 @@ private fun About(onBack: () -> Unit) {
     Page("About", onBack) {
         item { GlassRow(R.drawable.ic_device_phone_32dp, "Aurynk", "Version ${BuildConfig.VERSION_NAME}") }
         item {
-            GlassRow(R.drawable.ic_baseline_info_24, "Open source licences", "Built on KDE Connect (GPL)") {
+            GlassRow(R.drawable.ic_baseline_info_24, "Open source licences", "Built on KDE Connect (GPL). Icons by Lucide (ISC)") {
                 context.startActivity(Intent(context, LicensesActivity::class.java))
             }
         }

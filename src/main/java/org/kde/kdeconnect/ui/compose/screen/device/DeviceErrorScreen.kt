@@ -34,15 +34,19 @@ fun DeviceErrorScreen(
 ) {
     PullToRefreshBox(isRefreshing = isRefreshing, onRefresh = onRefresh, modifier = Modifier.fillMaxSize()) {
         val tint = if (connecting) Aurynk.Blue else Aurynk.Amber
-        ScreenColumn(tint) {
-            TopBar(onBack = onBack, onGear = onSettings)
-            if (connecting) {
-                Orb(R.drawable.ic_device_laptop_32dp, tint, pulse = true)
-                Headline("Connecting…", "Looking for your computer.")
-            } else {
-                Orb(if (isRefreshing) R.drawable.ic_aurynk_search else R.drawable.ic_aurynk_offline, tint, pulse = isRefreshing, shake = true)
-                Headline(if (isRefreshing) "Searching…" else title, message)
-            }
+        ScreenColumn(
+            tint,
+            top = { TopBar(onBack = onBack, onGear = onSettings) },
+            hero = {
+                if (connecting) {
+                    Orb(R.drawable.ic_device_laptop_32dp, tint, pulse = true)
+                    Headline("Connecting…", "Looking for your computer.")
+                } else {
+                    Orb(if (isRefreshing) R.drawable.ic_aurynk_search else R.drawable.ic_aurynk_offline, tint, pulse = isRefreshing, shake = true)
+                    Headline(if (isRefreshing) "Searching…" else title, message)
+                }
+            },
+        ) {
             Spacer(Modifier.weight(1f))
             if (!connecting) {
                 PillButton("Search again", onRefresh, primary = true)

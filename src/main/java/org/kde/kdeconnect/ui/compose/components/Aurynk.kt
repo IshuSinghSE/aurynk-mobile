@@ -4,6 +4,11 @@
 
 package org.kde.kdeconnect.ui.compose.components
 
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.unit.Dp
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.animation.core.Animatable
@@ -106,9 +111,15 @@ fun Orb(icon: Int, tint: Color, pulse: Boolean = false, modifier: Modifier = Mod
         t
     } else null
     val easeOut = CubicBezierEasing(0f, 0f, 0.58f, 1f)
+    val screenHeight = LocalConfiguration.current.screenHeightDp
+    val k = when {
+        screenHeight < 480 -> 0.62f
+        screenHeight < 680 -> 0.8f
+        else -> 1f
+    }
 
-    Box(modifier = modifier.fillMaxWidth().heightIn(min = 268.dp).rise(0).shake(shake), contentAlignment = Alignment.Center) {
-        Canvas(Modifier.size(268.dp)) {
+    Box(modifier = modifier.fillMaxWidth().heightIn(min = 268.dp * k).rise(0).shake(shake), contentAlignment = Alignment.Center) {
+        Canvas(Modifier.size(268.dp * k)) {
             listOf(144.dp to 0.45f, 188.dp to 0.24f, 236.dp to 0.12f).forEachIndexed { i, (diameter, alpha) ->
                 var scale = 1f
                 var strength = 1f
@@ -117,18 +128,18 @@ fun Orb(icon: Int, tint: Color, pulse: Boolean = false, modifier: Modifier = Mod
                     scale = 0.86f + 0.22f * at
                     strength = 1f - 0.8f * kotlin.math.abs(2f * at - 1f)
                 }
-                drawCircle(tint.copy(alpha = alpha * strength), diameter.toPx() / 2 * scale, style = Stroke(1.dp.toPx()))
+                drawCircle(tint.copy(alpha = alpha * strength), diameter.toPx() * k / 2 * scale, style = Stroke(1.dp.toPx()))
             }
         }
         Box(
             modifier = Modifier
-                .size(108.dp)
+                .size(108.dp * k)
                 .clip(CircleShape)
                 .background(Brush.linearGradient(listOf(tint.copy(alpha = 0.75f), tint.copy(alpha = 0.22f))))
                 .border(1.dp, Color(0x47FFFFFF), CircleShape),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(painterResource(icon), contentDescription = null, tint = Color.White, modifier = Modifier.size(44.dp))
+            Icon(painterResource(icon), contentDescription = null, tint = Color.White, modifier = Modifier.size(44.dp * k))
         }
     }
 }
@@ -195,19 +206,62 @@ fun GlassRow(
     }
 }
 
-/** A full screen: illustration and words at the top, buttons at the bottom. Scrolls when short. */
+/** Side by side when the screen is wider than tall and there is room for two halves. */
+fun isWide(width: Dp, height: Dp) = width > height && width >= 560.dp
+
+/**
+ * A full screen: [top] bar, the [hero] (illustration and words), then the [actions].
+ * Stacked in portrait, side by side in landscape. Each part scrolls when it is too short, and
+ * nothing stretches across a tablet.
+ */
 @Composable
-fun ScreenColumn(tint: Color, content: @Composable ColumnScope.() -> Unit) {
-    BoxWithConstraints(Modifier.fillMaxSize().aurynkBackground(tint)) {
+fun ScreenColumn(
+    tint: Color,
+    top: @Composable () -> Unit = {},
+    hero: @Composable ColumnScope.() -> Unit,
+    actions: @Composable ColumnScope.() -> Unit,
+) {
+    Box(Modifier.fillMaxSize().aurynkBackground(tint).safeDrawingPadding(), contentAlignment = Alignment.TopCenter) {
+        BoxWithConstraints(Modifier.fillMaxSize()) {
+            if (isWide(maxWidth, maxHeight)) {
+                Column(
+                    Modifier.align(Alignment.TopCenter).widthIn(max = 1000.dp).fillMaxSize()
+                        .padding(horizontal = 24.dp, vertical = 12.dp),
+                ) {
+                    top()
+                    Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(32.dp)) {
+                        Pane(Modifier.weight(1f), Alignment.Top, hero)
+                        Pane(Modifier.weight(1f), Alignment.Top, actions)
+                    }
+                }
+            } else {
+                Column(
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .verticalScroll(rememberScrollState())
+                        .widthIn(max = 520.dp)
+                        .heightIn(min = maxHeight)
+                        .height(IntrinsicSize.Max)
+                        .padding(horizontal = 26.dp, vertical = 16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    top()
+                    hero()
+                    actions()
+                }
+            }
+        }
+    }
+}
+
+/** Half of a landscape screen: placed by [align] when its content is short, scrolling when it is long. */
+@Composable
+private fun Pane(modifier: Modifier, align: Alignment.Vertical, content: @Composable ColumnScope.() -> Unit) {
+    BoxWithConstraints(modifier.fillMaxHeight()) {
         Column(
-            modifier = Modifier
-                .verticalScroll(rememberScrollState())
-                .heightIn(min = maxHeight)
-                .height(IntrinsicSize.Max)
-                .statusBarsPadding()
-                .navigationBarsPadding()
-                .padding(horizontal = 26.dp, vertical = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState())
+                .heightIn(min = maxHeight).height(IntrinsicSize.Max).padding(vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp, align),
             content = content,
         )
     }

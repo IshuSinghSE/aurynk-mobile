@@ -6,6 +6,13 @@
 
 package org.kde.kdeconnect.ui.compose.screen.pairing
 
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import org.kde.kdeconnect.ui.compose.components.isWide
 import androidx.compose.foundation.layout.statusBarsPadding
 import org.kde.kdeconnect.ui.compose.components.TopBar
 import androidx.compose.foundation.layout.Arrangement
@@ -125,15 +132,9 @@ private fun PairingScreenContent(
         state = pullRefreshState,
         modifier = Modifier.fillMaxSize().aurynkBackground(tint)
     ) {
-        LazyColumn(
-            modifier = Modifier.fillMaxSize().statusBarsPadding().padding(horizontal = 26.dp),
-            contentPadding = safeDrawingBottomPadding(),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-            state = lazyListState
-        ) {
-            item {
-                Spacer(Modifier.height(16.dp))
-                TopBar(onGear = onSettings)
+        BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding()) {
+            val wide = isWide(maxWidth, maxHeight)
+            val hero: @Composable () -> Unit = {
                 Orb(
                     when {
                         noWifi -> R.drawable.ic_wifi
@@ -144,42 +145,68 @@ private fun PairingScreenContent(
                     tint, pulse = uiState.isRefreshing, shake = noWifi)
                 Headline(title, subtitle)
             }
-            if (!uiState.hasLocalNetworkPermission) item {
-                GlassRow(R.drawable.ic_warning, "Allow nearby devices",
-                    stringResource(R.string.pairing_missing_local_network_permission), Aurynk.Red, onLocalNetworkPermissionClick)
-            }
-            if (!uiState.hasNotificationsPermission) item {
-                GlassRow(R.drawable.ic_warning, "Turn on notifications",
-                    stringResource(R.string.no_notifications), Aurynk.Amber, onNotificationSettingsClick)
-            }
-            if (uiState.hasDuplicateNames) item {
-                GlassRow(R.drawable.ic_warning, "Two computers share a name",
-                    "Check the code carefully when pairing.", Aurynk.Amber)
-            }
-            if (noWifi) item {
-                GlassRow(R.drawable.ic_wifi, "Open Wi‑Fi settings", onClick = onWifiSettingsClick)
-            }
-            listOf(
-                R.string.category_connected_devices to uiState.connected,
-                R.string.category_not_paired_devices to uiState.available,
-                R.string.category_remembered_devices to uiState.remembered,
-            ).forEach { (header, devices) ->
-                if (devices.isNotEmpty()) {
-                    item { SectionTitle(stringResource(header)) }
-                    items(items = devices, key = { it.id }) { device ->
-                        GlassRow(
-                            icon = if (device.icon > 0) device.icon else R.drawable.ic_device_laptop_32dp,
-                            title = device.name,
-                            subtitle = if (device.summaryRes > 0) stringResource(device.summaryRes) else null,
-                            onClick = { onClick(device.id) }
-                        )
+            Column(
+                Modifier.align(Alignment.TopCenter).widthIn(max = if (wide) 1000.dp else 560.dp).fillMaxSize()
+                    .padding(horizontal = 26.dp),
+            ) {
+                if (wide) {
+                    Spacer(Modifier.height(12.dp))
+                    TopBar(onGear = onSettings)
+                }
+                Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(32.dp)) {
+                    if (wide) Column(
+                        Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.Top,
+                    ) { hero() }
+                    LazyColumn(
+                        modifier = Modifier.weight(1f).fillMaxHeight(),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        state = lazyListState
+                    ) {
+                        if (!wide) item {
+                            Spacer(Modifier.height(16.dp))
+                            TopBar(onGear = onSettings)
+                            hero()
+                        }
+                        if (!uiState.hasLocalNetworkPermission) item {
+                            GlassRow(R.drawable.ic_warning, "Allow nearby devices",
+                                stringResource(R.string.pairing_missing_local_network_permission), Aurynk.Red, onLocalNetworkPermissionClick)
+                        }
+                        if (!uiState.hasNotificationsPermission) item {
+                            GlassRow(R.drawable.ic_warning, "Turn on notifications",
+                                stringResource(R.string.no_notifications), Aurynk.Amber, onNotificationSettingsClick)
+                        }
+                        if (uiState.hasDuplicateNames) item {
+                            GlassRow(R.drawable.ic_warning, "Two computers share a name",
+                                "Check the code carefully when pairing.", Aurynk.Amber)
+                        }
+                        if (noWifi) item {
+                            GlassRow(R.drawable.ic_wifi, "Open Wi‑Fi settings", onClick = onWifiSettingsClick)
+                        }
+                        listOf(
+                            R.string.category_connected_devices to uiState.connected,
+                            R.string.category_not_paired_devices to uiState.available,
+                            R.string.category_remembered_devices to uiState.remembered,
+                        ).forEach { (header, devices) ->
+                            if (devices.isNotEmpty()) {
+                                item { SectionTitle(stringResource(header)) }
+                                items(items = devices, key = { it.id }) { device ->
+                                    GlassRow(
+                                        icon = if (device.icon > 0) device.icon else R.drawable.ic_device_laptop_32dp,
+                                        title = device.name,
+                                        subtitle = if (device.summaryRes > 0) stringResource(device.summaryRes) else null,
+                                        onClick = { onClick(device.id) }
+                                    )
+                                }
+                            }
+                        }
+                        item {
+                            Spacer(modifier = Modifier.height(8.dp))
+                            PillButton("Search again", onRefresh)
+                            Spacer(modifier = Modifier.height(16.dp))
+                        }
                     }
                 }
-            }
-            item {
-                Spacer(modifier = Modifier.height(8.dp))
-                PillButton("Search again", onRefresh)
-                Spacer(modifier = Modifier.height(16.dp))
             }
         }
     }

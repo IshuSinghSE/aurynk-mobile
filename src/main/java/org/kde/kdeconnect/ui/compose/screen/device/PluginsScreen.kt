@@ -32,10 +32,14 @@ fun PluginsScreen(
     onBack: () -> Unit,
     onGear: () -> Unit,
 ) {
-    ScreenColumn(Aurynk.Green) {
-        TopBar(onBack = onBack, onAdd = onBack, onGear = onGear)
-        Orb(R.drawable.ic_device_laptop_32dp, Aurynk.Green)
-        Headline(deviceName, status)
+    ScreenColumn(
+        Aurynk.Green,
+        top = { TopBar(onBack = onBack, onAdd = onBack, onGear = onGear) },
+        hero = {
+            Orb(R.drawable.ic_device_laptop_32dp, Aurynk.Green)
+            Headline(deviceName, status)
+        },
+    ) {
         if (pluginsWithButtons.isNotEmpty()) {
             SectionTitle("Send")
             pluginsWithButtons.forEach { button ->

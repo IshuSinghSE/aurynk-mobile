@@ -6,6 +6,9 @@
 
 package org.kde.kdeconnect.ui.compose.screen.share
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
@@ -88,9 +91,9 @@ private fun ShareScreenContent(
     onRefresh: () -> Unit
 ) {
     PullToRefreshBox(isRefreshing = isRefreshing, onRefresh = onRefresh) {
+        Box(Modifier.fillMaxSize().aurynkBackground(Aurynk.Blue).safeDrawingPadding(), contentAlignment = Alignment.TopCenter) {
         LazyColumn(
-            modifier = Modifier.fillMaxSize().aurynkBackground(Aurynk.Blue).statusBarsPadding().padding(horizontal = 26.dp),
-            contentPadding = safeDrawingBottomPadding(),
+            modifier = Modifier.widthIn(max = 600.dp).fillMaxSize().padding(horizontal = 26.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
             state = state
         ) {
@@ -108,6 +111,7 @@ private fun ShareScreenContent(
                 )
             }
             item { PillButton("Search again", onRefresh) }
+        }
         }
     }
 }

@@ -51,9 +51,13 @@ class FindMyPhoneActivity : BaseActivity<ActivityFindMyPhoneBinding>() {
         setContentView(ComposeView(this).apply {
             setContent {
                 KdeTheme(context) {
-                    ScreenColumn(Aurynk.Blue) {
-                        Orb(R.drawable.ic_device_phone_32dp, Aurynk.Blue, pulse = true)
-                        Headline("Your phone is here", "Your computer is ringing it.")
+                    ScreenColumn(
+                        Aurynk.Blue,
+                        hero = {
+                            Orb(R.drawable.ic_device_phone_32dp, Aurynk.Blue, pulse = true)
+                            Headline("Your phone is here", "Your computer is ringing it.")
+                        },
+                    ) {
                         Spacer(Modifier.weight(1f))
                         PillButton("Found it", ::finish, primary = true)
                     }

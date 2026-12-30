@@ -47,27 +47,31 @@ class TransferActivity : ComponentActivity() {
                         Transfer.Status.Failed -> Aurynk.Red
                         else -> Aurynk.Blue
                     }
-                    ScreenColumn(tint) {
-                        Orb(
-                            when {
-                                transfer.status == Transfer.Status.Failed -> R.drawable.ic_warning
-                                transfer.incoming -> R.drawable.ic_aurynk_download
-                                transfer.status == Transfer.Status.Done -> R.drawable.ic_aurynk_check
-                                else -> R.drawable.ic_aurynk_upload
-                            },
-                            tint,
-                            pulse = transfer.status == Transfer.Status.Running,
-                            shake = transfer.status == Transfer.Status.Failed,
-                        )
-                        Headline(transfer.title, transfer.detail)
-                        if (transfer.status == Transfer.Status.Running) {
-                            LinearProgressIndicator(
-                                progress = { transfer.progress / 100f },
-                                modifier = Modifier.fillMaxWidth(),
-                                color = Aurynk.Blue,
-                                trackColor = Aurynk.Fill,
+                    ScreenColumn(
+                        tint,
+                        hero = {
+                            Orb(
+                                when {
+                                    transfer.status == Transfer.Status.Failed -> R.drawable.ic_warning
+                                    transfer.incoming -> R.drawable.ic_aurynk_download
+                                    transfer.status == Transfer.Status.Done -> R.drawable.ic_aurynk_check
+                                    else -> R.drawable.ic_aurynk_upload
+                                },
+                                tint,
+                                pulse = transfer.status == Transfer.Status.Running,
+                                shake = transfer.status == Transfer.Status.Failed,
                             )
-                        }
+                            Headline(transfer.title, transfer.detail)
+                            if (transfer.status == Transfer.Status.Running) {
+                                LinearProgressIndicator(
+                                    progress = { transfer.progress / 100f },
+                                    modifier = Modifier.fillMaxWidth(),
+                                    color = Aurynk.Blue,
+                                    trackColor = Aurynk.Fill,
+                                )
+                            }
+                        },
+                    ) {
                         Spacer(Modifier.weight(1f))
                         when (transfer.status) {
                             Transfer.Status.Running -> PillButton("Cancel", { ShareJob.cancel(id); finish() })

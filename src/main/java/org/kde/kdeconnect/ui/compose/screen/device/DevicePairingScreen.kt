@@ -86,25 +86,29 @@ private fun DevicePairingScreenContent(
         else -> stringResource(id = R.string.pairing_explanation)
     }
 
-    ScreenColumn(tint) {
-        TopBar(onBack = onBack)
-        Orb(
-            when {
-                failed -> R.drawable.ic_warning
-                pairStatus == PairingHandler.PairState.NotPaired -> R.drawable.ic_device_laptop_32dp
-                else -> R.drawable.ic_key
-            },
-            tint,
-            pulse = pairStatus == PairingHandler.PairState.Requested,
-            shake = failed
-        )
-        Headline(title, subtitle)
-        if (pairStatus != PairingHandler.PairState.NotPaired) {
-            Text(
-                verificationKey, Modifier.fillMaxWidth(), color = Aurynk.Text, fontSize = 34.sp,
-                fontWeight = FontWeight.Bold, letterSpacing = 4.sp, textAlign = TextAlign.Center
+    ScreenColumn(
+        tint,
+        top = { TopBar(onBack = onBack) },
+        hero = {
+            Orb(
+                when {
+                    failed -> R.drawable.ic_warning
+                    pairStatus == PairingHandler.PairState.NotPaired -> R.drawable.ic_device_laptop_32dp
+                    else -> R.drawable.ic_key
+                },
+                tint,
+                pulse = pairStatus == PairingHandler.PairState.Requested,
+                shake = failed
             )
-        }
+            Headline(title, subtitle)
+            if (pairStatus != PairingHandler.PairState.NotPaired) {
+                Text(
+                    verificationKey, Modifier.fillMaxWidth(), color = Aurynk.Text, fontSize = 34.sp,
+                    fontWeight = FontWeight.Bold, letterSpacing = 4.sp, textAlign = TextAlign.Center
+                )
+            }
+        },
+    ) {
         Spacer(Modifier.weight(1f))
         if (pairStatus == PairingHandler.PairState.NotPaired) {
             PillButton(
