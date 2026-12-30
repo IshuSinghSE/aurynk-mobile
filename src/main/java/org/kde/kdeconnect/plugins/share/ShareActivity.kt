@@ -6,6 +6,7 @@
 
 package org.kde.kdeconnect.plugins.share
 
+import android.view.View
 import android.content.Intent
 import android.os.Build
 import android.os.Bundle
@@ -105,7 +106,10 @@ class ShareActivity : BaseActivity<ActivityShareBinding>() {
             finish()
         } else {
             device.getPlugin<SharePlugin>()?.share(intent) {
-                runOnUiThread(this::finish)
+                runOnUiThread {
+                    Transfers.showNewest(this)
+                    finish()
+                }
             } ?: finish()
         }
     }
@@ -134,6 +138,7 @@ class ShareActivity : BaseActivity<ActivityShareBinding>() {
                 ActionBar.DISPLAY_SHOW_HOME or ActionBar.DISPLAY_SHOW_TITLE or ActionBar.DISPLAY_SHOW_CUSTOM
         }
 
+        binding.toolbarLayout.root.visibility = View.GONE
         binding.devicesListLayout.composeView.setContent {
             KdeTheme(this) {
                 ShareScreen(

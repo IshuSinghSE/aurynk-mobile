@@ -6,6 +6,17 @@
 
 package org.kde.kdeconnect.ui.compose.screen.pairing
 
+import androidx.compose.foundation.layout.statusBarsPadding
+import org.kde.kdeconnect.ui.compose.components.TopBar
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.lazy.items
+import org.kde.kdeconnect.ui.compose.components.Aurynk
+import org.kde.kdeconnect.ui.compose.components.GlassRow
+import org.kde.kdeconnect.ui.compose.components.Headline
+import org.kde.kdeconnect.ui.compose.components.Orb
+import org.kde.kdeconnect.ui.compose.components.PillButton
+import org.kde.kdeconnect.ui.compose.components.SectionTitle
+import org.kde.kdeconnect.ui.compose.components.aurynkBackground
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
@@ -59,7 +70,8 @@ fun PairingScreen(
     onWifiSettingsClick: () -> Unit = {},
     onNotificationSettingsClick: () -> Unit = {},
     onLocalNetworkPermissionClick: () -> Unit = {},
-    onRefresh: () -> Unit = {}
+    onRefresh: () -> Unit = {},
+    onSettings: () -> Unit = {}
 ) {
     val lazyListState = rememberLazyListState()
     val pullRefreshState = rememberPullToRefreshState()
@@ -72,7 +84,8 @@ fun PairingScreen(
         onWifiSettingsClick = onWifiSettingsClick,
         onNotificationSettingsClick = onNotificationSettingsClick,
         onLocalNetworkPermissionClick = onLocalNetworkPermissionClick,
-        onRefresh = onRefresh
+        onRefresh = onRefresh,
+        onSettings = onSettings
     )
 }
 
@@ -85,237 +98,88 @@ private fun PairingScreenContent(
     onWifiSettingsClick: () -> Unit,
     onNotificationSettingsClick: () -> Unit,
     onLocalNetworkPermissionClick: () -> Unit,
-    onRefresh: () -> Unit = {}
+    onRefresh: () -> Unit = {},
+    onSettings: () -> Unit = {}
 ) {
+    val empty = uiState.connected.isEmpty() && uiState.available.isEmpty() && uiState.remembered.isEmpty()
+    val noWifi = !uiState.isWifiAvailable && uiState.connected.isEmpty() && uiState.available.isEmpty()
+    val warn = noWifi || !uiState.isTrustedNetwork || !uiState.hasLocalNetworkPermission
+    val tint = if (warn) Aurynk.Amber else Aurynk.Blue
+    val title = when {
+        noWifi -> "No Wi‑Fi"
+        !uiState.isTrustedNetwork -> "Network not trusted"
+        uiState.isRefreshing -> "Looking for computers…"
+        empty -> "No computers yet"
+        else -> "Your computers"
+    }
+    val subtitle = when {
+        noWifi -> "Join the same network as your computer."
+        !uiState.isTrustedNetwork -> stringResource(R.string.on_non_trusted_message)
+        empty && !uiState.isRefreshing -> stringResource(R.string.pairing_description)
+        else -> "Keep this phone and your computer on the same Wi‑Fi."
+    }
+
     PullToRefreshBox(
         isRefreshing = uiState.isRefreshing,
         onRefresh = onRefresh,
-        state = pullRefreshState
+        state = pullRefreshState,
+        modifier = Modifier.fillMaxSize().aurynkBackground(tint)
     ) {
         LazyColumn(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(horizontal = 12.dp),
+            modifier = Modifier.fillMaxSize().statusBarsPadding().padding(horizontal = 26.dp),
             contentPadding = safeDrawingBottomPadding(),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
             state = lazyListState
         ) {
-            // Explanations
             item {
-                PairingExplanations(
-                    uiState = uiState,
-                    onWifiSettingsClick = onWifiSettingsClick,
-                    onNotificationSettingsClick = onNotificationSettingsClick,
-                    onLocalNetworkPermissionClick = onLocalNetworkPermissionClick
-                )
+                Spacer(Modifier.height(16.dp))
+                TopBar(onGear = onSettings)
+                Orb(
+                    when {
+                        noWifi -> R.drawable.ic_wifi
+                        warn -> R.drawable.ic_warning
+                        uiState.isRefreshing || empty -> R.drawable.ic_aurynk_search
+                        else -> R.drawable.ic_device_laptop_32dp
+                    },
+                    tint, pulse = uiState.isRefreshing, shake = noWifi)
+                Headline(title, subtitle)
             }
-
-            // Connected devices
+            if (!uiState.hasLocalNetworkPermission) item {
+                GlassRow(R.drawable.ic_warning, "Allow nearby devices",
+                    stringResource(R.string.pairing_missing_local_network_permission), Aurynk.Red, onLocalNetworkPermissionClick)
+            }
+            if (!uiState.hasNotificationsPermission) item {
+                GlassRow(R.drawable.ic_warning, "Turn on notifications",
+                    stringResource(R.string.no_notifications), Aurynk.Amber, onNotificationSettingsClick)
+            }
+            if (uiState.hasDuplicateNames) item {
+                GlassRow(R.drawable.ic_warning, "Two computers share a name",
+                    "Check the code carefully when pairing.", Aurynk.Amber)
+            }
+            if (noWifi) item {
+                GlassRow(R.drawable.ic_wifi, "Open Wi‑Fi settings", onClick = onWifiSettingsClick)
+            }
+            listOf(
+                R.string.category_connected_devices to uiState.connected,
+                R.string.category_not_paired_devices to uiState.available,
+                R.string.category_remembered_devices to uiState.remembered,
+            ).forEach { (header, devices) ->
+                if (devices.isNotEmpty()) {
+                    item { SectionTitle(stringResource(header)) }
+                    items(items = devices, key = { it.id }) { device ->
+                        GlassRow(
+                            icon = if (device.icon > 0) device.icon else R.drawable.ic_device_laptop_32dp,
+                            title = device.name,
+                            subtitle = if (device.summaryRes > 0) stringResource(device.summaryRes) else null,
+                            onClick = { onClick(device.id) }
+                        )
+                    }
+                }
+            }
             item {
-                SectionHeader(title = stringResource(id = R.string.category_connected_devices))
-            }
-            if (uiState.connected.isEmpty()) {
-                item {
-                    EmptyPlaceholder()
-                }
-            } else {
-                item {
-                    Spacer(modifier = Modifier.height(4.dp))
-                }
-                itemsIndexed(
-                    items = uiState.connected,
-                    key = { _, connectedDevice -> connectedDevice.id }) { _, connectedDevice ->
-                    CardContent(
-                        device = connectedDevice,
-                        onClick = onClick
-                    )
-                }
-            }
-
-            // Available devices
-            if (uiState.available.isNotEmpty()) {
-                item {
-                    SectionHeader(title = stringResource(id = R.string.category_not_paired_devices))
-                }
-                item {
-                    Spacer(modifier = Modifier.height(4.dp))
-                }
-                itemsIndexed(
-                    items = uiState.available,
-                    key = { _, availableDevice -> availableDevice.id }) { _, availableDevice ->
-                    CardContent(
-                        device = availableDevice,
-                        onClick = onClick
-                    )
-                }
-            }
-
-            // Remembered devices
-            if (uiState.remembered.isNotEmpty()) {
-                item {
-                    SectionHeader(title = stringResource(id = R.string.category_remembered_devices))
-                }
-                item {
-                    Spacer(modifier = Modifier.height(4.dp))
-                }
-                itemsIndexed(
-                    items = uiState.remembered,
-                    key = { _, rememberedDevice -> rememberedDevice.id }) { _, rememberedDevice ->
-                    CardContent(
-                        device = rememberedDevice,
-                        onClick = onClick
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun PairingExplanations(
-    uiState: PairingUiState,
-    onWifiSettingsClick: () -> Unit,
-    onNotificationSettingsClick: () -> Unit,
-    onLocalNetworkPermissionClick: () -> Unit
-) {
-    Column {
-        if (!uiState.hasLocalNetworkPermission) {
-            PairingExplanationRow(
-                text = stringResource(id = R.string.pairing_missing_local_network_permission),
-                icon = R.drawable.ic_warning,
-                onClick = onLocalNetworkPermissionClick
-            )
-        }
-
-        if (!uiState.hasNotificationsPermission) {
-            PairingExplanationRow(
-                text = stringResource(R.string.no_notifications),
-                icon = R.drawable.ic_warning,
-                onClick = onNotificationSettingsClick
-            )
-        }
-
-        if (!uiState.hasLocalNetworkPermission || !uiState.hasNotificationsPermission) {
-            return
-        }
-
-        if (uiState.hasDuplicateNames) {
-            DuplicateNamesWarning()
-        }
-
-        val someDevicesReachable = uiState.available.isNotEmpty() || uiState.connected.isNotEmpty()
-
-        if (someDevicesReachable || uiState.isWifiAvailable) {
-            if (uiState.isTrustedNetwork) {
-                PairingExplanationRow(text = stringResource(R.string.pairing_description))
-            } else {
-                PairingExplanationRow(
-                    text = stringResource(R.string.on_non_trusted_message),
-                    icon = R.drawable.ic_warning
-                )
-            }
-        } else {
-            PairingExplanationRow(
-                text = stringResource(R.string.no_wifi),
-                icon = R.drawable.ic_wifi,
-                onClick = onWifiSettingsClick
-            )
-        }
-    }
-}
-
-@Composable
-fun PairingExplanationRow(
-    text: String,
-    icon: Int? = null,
-    onClick: (() -> Unit)? = null
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
-            .padding(horizontal = 16.dp, vertical = 14.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        if (icon != null) {
-            Image(
-                painter = painterResource(id = icon),
-                contentDescription = null,
-                colorFilter = ColorFilter.tint(color = MaterialTheme.colorScheme.onSurfaceVariant)
-            )
-            Spacer(modifier = Modifier.width(8.dp))
-        }
-        KdeBodyMediumText(
-            text = text,
-            onClick = { onClick?.invoke() }
-        )
-    }
-}
-
-@Composable
-fun DuplicateNamesWarning() {
-    PairingExplanationRow(
-        text = stringResource(id = R.string.pairing_duplicate_names),
-        icon = R.drawable.ic_warning,
-    )
-}
-
-@Composable
-fun EmptyPlaceholder() {
-    KdeBodySmallText(
-        text = stringResource(R.string.device_list_empty),
-        modifier = Modifier.padding(10.dp),
-        textAlign = TextAlign.Center,
-    )
-}
-
-@Composable
-private fun CardContent(
-    device: DeviceUiModel,
-    onClick: (String) -> Unit
-) {
-    KdeCard(
-        modifier = Modifier.fillMaxWidth(),
-        content = {
-            PairingScreenCardContent(device = device)
-        },
-        onClick = { onClick(device.id) }
-    )
-}
-
-@Composable
-private fun PairingScreenCardContent(device: DeviceUiModel) {
-    Row(
-        modifier = Modifier
-            .wrapContentSize()
-            .defaultMinSize(minHeight = 48.dp)
-            .padding(all = 32.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        if (device.icon > 0) {
-            Image(
-                imageVector = ImageVector.vectorResource(id = device.icon),
-                contentDescription = null,
-                colorFilter = ColorFilter.tint(color = MaterialTheme.colorScheme.onSurfaceVariant),
-                modifier = Modifier
-                    .padding(start = 12.dp)
-                    .size(32.dp)
-                    .wrapContentHeight()
-            )
-        }
-        Column(
-            modifier = Modifier.padding(start = 8.dp)
-        ) {
-            KdeBodyLargeText(
-                text = device.name,
-                fontSize = 18.sp,
-            )
-            if (device.summaryRes > 0) {
-                KdeBodySmallText(
-                    text = stringResource(id = device.summaryRes),
-                    color = Color(0xFFCC2222),
-                    fontSize = 14.sp,
-                    maxLines = 1,
-                )
+                Spacer(modifier = Modifier.height(8.dp))
+                PillButton("Search again", onRefresh)
+                Spacer(modifier = Modifier.height(16.dp))
             }
         }
     }

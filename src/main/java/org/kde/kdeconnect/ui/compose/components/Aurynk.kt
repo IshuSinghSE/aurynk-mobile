@@ -1,0 +1,314 @@
+/*
+ * SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only
+ */
+
+package org.kde.kdeconnect.ui.compose.components
+
+import androidx.compose.material3.TextField
+import androidx.compose.material3.TextFieldDefaults
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.keyframes
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
+import org.kde.kdeconnect_tp.R
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import android.provider.Settings
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+
+object Aurynk {
+    val Blue = Color(0xFF7896FF)
+    val Green = Color(0xFF50DC82)
+    val Red = Color(0xFFFF6060)
+    val Amber = Color(0xFFFFB040)
+    val Text = Color(0xFFF5F5F7)
+    val SubText = Color(0xFFB9BCC9)
+    val Fill = Color(0x17FFFFFF)
+    val Base = Color(0xFF0C0D18)
+}
+
+/** The dark backdrop with a glow in the colour of what is going on. */
+fun Modifier.aurynkBackground(tint: Color): Modifier = background(Aurynk.Base).drawBehind {
+    fun glow(color: Color, x: Float, y: Float) = drawRect(
+        Brush.radialGradient(
+            listOf(color, Color.Transparent),
+            center = Offset(size.width * x, size.height * y),
+            radius = size.width * 0.9f,
+        )
+    )
+    glow(tint.copy(alpha = 0.28f), 0.8f, 0.22f)
+    glow(Color(0x475A46AA), 0f, 0f)
+    glow(Color(0x47286E82), 0.6f, 1f)
+}
+
+/** The round illustration. Its rings pulse only while something is in progress. */
+@Composable
+fun Orb(icon: Int, tint: Color, pulse: Boolean = false, modifier: Modifier = Modifier, shake: Boolean = false) {
+    val resolver = LocalContext.current.contentResolver
+    val motion = Settings.Global.getFloat(resolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) > 0f
+    val time = if (pulse && motion) {
+        val t by rememberInfiniteTransition(label = "orb").animateFloat(
+            0f, 1f, infiniteRepeatable(tween(2400, easing = LinearEasing), RepeatMode.Restart), label = "ring"
+        )
+        t
+    } else null
+    val easeOut = CubicBezierEasing(0f, 0f, 0.58f, 1f)
+
+    Box(modifier = modifier.fillMaxWidth().heightIn(min = 268.dp).rise(0).shake(shake), contentAlignment = Alignment.Center) {
+        Canvas(Modifier.size(268.dp)) {
+            listOf(144.dp to 0.45f, 188.dp to 0.24f, 236.dp to 0.12f).forEachIndexed { i, (diameter, alpha) ->
+                var scale = 1f
+                var strength = 1f
+                if (time != null) {
+                    val at = easeOut.transform((time - i * 0.18f + 1f) % 1f)
+                    scale = 0.86f + 0.22f * at
+                    strength = 1f - 0.8f * kotlin.math.abs(2f * at - 1f)
+                }
+                drawCircle(tint.copy(alpha = alpha * strength), diameter.toPx() / 2 * scale, style = Stroke(1.dp.toPx()))
+            }
+        }
+        Box(
+            modifier = Modifier
+                .size(108.dp)
+                .clip(CircleShape)
+                .background(Brush.linearGradient(listOf(tint.copy(alpha = 0.75f), tint.copy(alpha = 0.22f))))
+                .border(1.dp, Color(0x47FFFFFF), CircleShape),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(painterResource(icon), contentDescription = null, tint = Color.White, modifier = Modifier.size(44.dp))
+        }
+    }
+}
+
+@Composable
+fun Headline(title: String, subtitle: String) {
+    Column(Modifier.fillMaxWidth().rise(1), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text(title, Modifier.fillMaxWidth(), color = Aurynk.Text, fontSize = 28.sp, lineHeight = 34.sp,
+            fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+        Text(subtitle, Modifier.fillMaxWidth(), color = Aurynk.SubText, fontSize = 15.sp, lineHeight = 22.sp,
+            textAlign = TextAlign.Center)
+    }
+}
+
+@Composable
+fun PillButton(label: String, onClick: () -> Unit, primary: Boolean = false) {
+    Button(
+        onClick = onClick,
+        modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp).rise(3),
+        shape = CircleShape,
+        colors = ButtonDefaults.buttonColors(
+            containerColor = if (primary) Color.White else Aurynk.Fill,
+            contentColor = if (primary) Color(0xFF0B0B14) else Aurynk.Text,
+        ),
+    ) {
+        Text(label, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+    }
+}
+
+@Composable
+fun SectionTitle(text: String) {
+    Text(text.uppercase(), Modifier.padding(top = 12.dp, bottom = 4.dp), color = Aurynk.SubText,
+        fontSize = 12.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.sp)
+}
+
+/** A rounded row with an icon, used for computers and for warnings. */
+@Composable
+fun GlassRow(
+    icon: Int,
+    title: String,
+    subtitle: String? = null,
+    tint: Color? = null,
+    onClick: (() -> Unit)? = null,
+) {
+    val shape = RoundedCornerShape(16.dp)
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .rise(2)
+            .heightIn(min = 60.dp)
+            .clip(shape)
+            .background(tint?.copy(alpha = 0.14f) ?: Aurynk.Fill)
+            .then(if (tint != null) Modifier.border(1.dp, tint.copy(alpha = 0.45f), shape) else Modifier)
+            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        Icon(painterResource(icon), contentDescription = null, tint = Aurynk.Text, modifier = Modifier.size(22.dp))
+        Column(Modifier.weight(1f)) {
+            Text(title, color = Aurynk.Text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+            if (subtitle != null) Text(subtitle, color = Aurynk.SubText, fontSize = 13.sp, lineHeight = 18.sp)
+        }
+    }
+}
+
+/** A full screen: illustration and words at the top, buttons at the bottom. Scrolls when short. */
+@Composable
+fun ScreenColumn(tint: Color, content: @Composable ColumnScope.() -> Unit) {
+    BoxWithConstraints(Modifier.fillMaxSize().aurynkBackground(tint)) {
+        Column(
+            modifier = Modifier
+                .verticalScroll(rememberScrollState())
+                .heightIn(min = maxHeight)
+                .height(IntrinsicSize.Max)
+                .statusBarsPadding()
+                .navigationBarsPadding()
+                .padding(horizontal = 26.dp, vertical = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+            content = content,
+        )
+    }
+}
+
+@Composable
+fun CircleButton(icon: Int, label: String, onClick: () -> Unit) {
+    Box(
+        modifier = Modifier.size(44.dp).clip(CircleShape).background(Aurynk.Fill).clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(painterResource(icon), contentDescription = label, tint = Aurynk.Text, modifier = Modifier.size(22.dp))
+    }
+}
+
+/** The only header: an optional back button, a title if the screen needs one, and actions. */
+@Composable
+fun TopBar(onBack: (() -> Unit)? = null, title: String = "", onAdd: (() -> Unit)? = null, onGear: (() -> Unit)? = null) {
+    Row(
+        modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        if (onBack != null) CircleButton(R.drawable.ic_aurynk_back, "Back", onBack)
+        Text(title, Modifier.weight(1f), color = Aurynk.Text, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+        if (onAdd != null) CircleButton(R.drawable.ic_aurynk_plus, "Pair new device", onAdd)
+        if (onGear != null) CircleButton(R.drawable.ic_settings_white_32dp, "Settings", onGear)
+    }
+}
+
+/** A row with a switch. */
+@Composable
+fun SwitchRow(title: String, subtitle: String?, checked: Boolean, onChange: (Boolean) -> Unit) {
+    Row(
+        modifier = Modifier.fillMaxWidth().heightIn(min = 60.dp).clip(RoundedCornerShape(16.dp))
+            .background(Aurynk.Fill).clickable { onChange(!checked) }.padding(horizontal = 16.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(title, color = Aurynk.Text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+            if (subtitle != null) Text(subtitle, color = Aurynk.SubText, fontSize = 13.sp, lineHeight = 18.sp)
+        }
+        Switch(
+            checked = checked, onCheckedChange = onChange,
+            colors = SwitchDefaults.colors(checkedTrackColor = Color(0xFF30C759), checkedThumbColor = Color.White),
+        )
+    }
+}
+
+/** Slides up and fades in the first time it appears, a little after the things above it. */
+@Composable
+fun Modifier.rise(order: Int): Modifier {
+    var shown by rememberSaveable { mutableStateOf(false) }
+    val amount = remember { Animatable(if (shown) 1f else 0f) }
+    LaunchedEffect(Unit) {
+        shown = true
+        amount.animateTo(1f, tween(600, delayMillis = order * 70, easing = CubicBezierEasing(0.2f, 0.8f, 0.2f, 1f)))
+    }
+    return graphicsLayer {
+        alpha = amount.value
+        translationY = (1f - amount.value) * 14.dp.toPx()
+    }
+}
+
+/** A short side to side shake, for failures. */
+@Composable
+fun Modifier.shake(active: Boolean): Modifier {
+    val offset = remember { Animatable(0f) }
+    LaunchedEffect(active) {
+        if (active) offset.animateTo(0f, keyframes {
+            durationMillis = 500
+            -9f at 100
+            7f at 200
+            -4f at 300
+            2f at 400
+        })
+    }
+    return graphicsLayer { translationX = offset.value.dp.toPx() }
+}
+
+/** A text box in the same rounded style as the rows. */
+@Composable
+fun GlassField(value: String, label: String, onChange: (String) -> Unit) {
+    TextField(
+        value = value,
+        onValueChange = onChange,
+        label = { Text(label) },
+        singleLine = true,
+        modifier = Modifier.fillMaxWidth().rise(2),
+        shape = RoundedCornerShape(16.dp),
+        colors = TextFieldDefaults.colors(
+            focusedContainerColor = Aurynk.Fill,
+            unfocusedContainerColor = Aurynk.Fill,
+            focusedTextColor = Aurynk.Text,
+            unfocusedTextColor = Aurynk.Text,
+            focusedLabelColor = Aurynk.Blue,
+            unfocusedLabelColor = Aurynk.SubText,
+            cursorColor = Aurynk.Blue,
+            focusedIndicatorColor = Color.Transparent,
+            unfocusedIndicatorColor = Color.Transparent,
+        ),
+    )
+}

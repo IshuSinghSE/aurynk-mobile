@@ -6,6 +6,15 @@
 
 package org.kde.kdeconnect.ui.compose.screen.share
 
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.statusBarsPadding
+import org.kde.kdeconnect.ui.compose.components.Aurynk
+import org.kde.kdeconnect.ui.compose.components.GlassRow
+import org.kde.kdeconnect.ui.compose.components.Headline
+import org.kde.kdeconnect.ui.compose.components.PillButton
+import org.kde.kdeconnect.ui.compose.components.aurynkBackground
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -78,79 +87,27 @@ private fun ShareScreenContent(
     onDeviceClick: (String) -> Unit,
     onRefresh: () -> Unit
 ) {
-    PullToRefreshBox(
-        isRefreshing = isRefreshing,
-        onRefresh = onRefresh,
-    ) {
+    PullToRefreshBox(isRefreshing = isRefreshing, onRefresh = onRefresh) {
         LazyColumn(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(
-                    top = 4.dp,
-                    start = 8.dp,
-                    end = 8.dp
-                ),
+            modifier = Modifier.fillMaxSize().aurynkBackground(Aurynk.Blue).statusBarsPadding().padding(horizontal = 26.dp),
             contentPadding = safeDrawingBottomPadding(),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
             state = state
         ) {
             item {
-                SectionHeader(title = sectionTitle)
+                Spacer(Modifier.height(16.dp))
+                Headline(sectionTitle, if (devices.isEmpty()) "No computer is reachable." else "Choose a computer.")
+                Spacer(Modifier.height(8.dp))
             }
-            items(
-                items = devices,
-                key = { device -> device.id }
-            ) { device ->
-                KdeCard(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 8.dp),
-                    content = { ShareScreenCardContent(device = device) },
+            items(items = devices, key = { it.id }) { device ->
+                GlassRow(
+                    icon = if (device.icon > 0) device.icon else R.drawable.ic_device_laptop_32dp,
+                    title = device.name,
+                    subtitle = if (device.isReachable) "Connected" else "Not reachable. Links are sent later",
                     onClick = { onDeviceClick(device.id) }
                 )
             }
-        }
-    }
-}
-
-@Composable
-private fun ShareScreenCardContent(device: DeviceUiModel) {
-    Row(
-        modifier = Modifier
-            .wrapContentSize()
-            .defaultMinSize(minHeight = 48.dp)
-            .padding(all = 32.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        if (device.icon > 0) {
-            Image(
-                imageVector = ImageVector.vectorResource(id = device.icon),
-                contentDescription = null,
-                colorFilter = ColorFilter.tint(color = MaterialTheme.colorScheme.onSurfaceVariant),
-                modifier = Modifier
-                    .padding(start = 12.dp)
-                    .size(32.dp)
-                    .wrapContentHeight()
-            )
-        }
-        Column(
-            modifier = Modifier
-                .padding(start = 8.dp)
-        ) {
-            Text(
-                text = device.name,
-                style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                fontSize = 18.sp
-            )
-            if (!device.isReachable) {
-                Text(
-                    text = stringResource(id = R.string.runcommand_notreachable),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = Color(0xFFCC2222),
-                    fontSize = 14.sp,
-                    maxLines = 1
-                )
-            }
+            item { PillButton("Search again", onRefresh) }
         }
     }
 }

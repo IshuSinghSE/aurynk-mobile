@@ -6,82 +6,40 @@
 
 package org.kde.kdeconnect.ui.compose.screen.device
 
-import androidx.compose.foundation.Image
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.MaterialTheme
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.ColorFilter
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.dp
-import org.kde.kdeconnect.ui.compose.KdeTheme
-import org.kde.kdeconnect.ui.compose.components.KdeBodyLargeText
-import org.kde.kdeconnect.ui.compose.components.KdeThemePreviews
+import org.kde.kdeconnect.ui.compose.components.Aurynk
+import org.kde.kdeconnect.ui.compose.components.Headline
+import org.kde.kdeconnect.ui.compose.components.Orb
+import org.kde.kdeconnect.ui.compose.components.PillButton
+import org.kde.kdeconnect.ui.compose.components.ScreenColumn
+import org.kde.kdeconnect.ui.compose.components.TopBar
 import org.kde.kdeconnect_tp.R
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun DeviceErrorScreen(
+    title: String,
     message: String,
     isRefreshing: Boolean,
-    onRefresh: () -> Unit
+    onRefresh: () -> Unit,
+    onBack: () -> Unit,
+    onSettings: () -> Unit,
+    onUnpair: (() -> Unit)? = null,
 ) {
-    DeviceErrorScreenContent(
-        message = message,
-        isRefreshing = isRefreshing,
-        onRefresh = onRefresh
-    )
-}
-
-@Composable
-private fun DeviceErrorScreenContent(
-    message: String,
-    isRefreshing: Boolean,
-    onRefresh: () -> Unit
-) {
-    PullToRefreshBox(
-        isRefreshing = isRefreshing,
-        onRefresh = onRefresh,
-        modifier = Modifier.fillMaxSize()
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxSize()
-                .verticalScroll(state = rememberScrollState())
-                .padding(all = 16.dp),
-            horizontalArrangement = Arrangement.Center,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Image(
-                painter = painterResource(id = R.drawable.ic_error_outline_48dp),
-                contentDescription = null,
-                colorFilter = ColorFilter.tint(color = MaterialTheme.colorScheme.onSurfaceVariant),
-                modifier = Modifier.padding(end = 8.dp)
-            )
-            KdeBodyLargeText(
-                text = message,
-                modifier = Modifier.weight(1f)
-            )
+    PullToRefreshBox(isRefreshing = isRefreshing, onRefresh = onRefresh, modifier = Modifier.fillMaxSize()) {
+        ScreenColumn(Aurynk.Amber) {
+            TopBar(onBack = onBack, onGear = onSettings)
+            Orb(if (isRefreshing) R.drawable.ic_aurynk_search else R.drawable.ic_aurynk_offline, Aurynk.Amber, pulse = isRefreshing, shake = true)
+            Headline(if (isRefreshing) "Searching…" else title, message)
+            Spacer(Modifier.weight(1f))
+            PillButton("Search again", onRefresh, primary = true)
+            if (onUnpair != null) PillButton("Unpair", onUnpair)
+            else PillButton("Back to computers", onBack)
         }
-    }
-}
-
-@KdeThemePreviews
-@Composable
-private fun DeviceErrorScreenPreview() {
-    KdeTheme(context = LocalContext.current) {
-        DeviceErrorScreenContent(
-            message = stringResource(id = R.string.unreachable_description),
-            isRefreshing = false,
-            onRefresh = { /* Do nothing */ }
-        )
     }
 }

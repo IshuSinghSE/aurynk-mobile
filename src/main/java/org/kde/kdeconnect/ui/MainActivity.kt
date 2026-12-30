@@ -6,6 +6,11 @@
 
 package org.kde.kdeconnect.ui
 
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
+import kotlinx.coroutines.launch
+import org.kde.kdeconnect.plugins.share.Transfers
 import android.Manifest
 import android.content.Intent
 import android.content.SharedPreferences
@@ -164,6 +169,17 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
             mDrawerLayout?.closeDrawer(mNavigationView)
             true
         }
+
+        // Show the transfer screen for files sent or received while the app is open
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.RESUMED) {
+                Transfers.state.collect { Transfers.showNewest(this@MainActivity) }
+            }
+        }
+
+        // Each screen draws its own buttons instead of a header and side menu
+        binding.toolbarLayout.root.visibility = View.GONE
+        mDrawerLayout?.setDrawerLockMode(DrawerLayout.LOCK_MODE_LOCKED_CLOSED)
 
         when {
             savedInstanceState != null -> {

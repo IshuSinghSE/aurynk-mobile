@@ -44,6 +44,7 @@ internal class ReceiveNotification(private val device: Device, private val jobId
     }
 
     fun cancel() {
+        update { it.copy(status = Transfer.Status.Cancelled) }
         notificationManager.cancel(notificationId)
     }
 
@@ -65,18 +66,23 @@ internal class ReceiveNotification(private val device: Device, private val jobId
         builder.addAction(R.drawable.ic_reject_pairing_24dp, device.context.getString(R.string.cancel), cancelPendingIntent)
     }
 
+    private fun update(change: (Transfer) -> Transfer) = Transfers.update(jobId, true, device.name, change)
+
     fun setTitle(title: String) {
+        update { it.copy(title = title, detail = it.detail.ifEmpty { "From ${device.name}" }) }
         builder.setContentTitle(title)
         builder.setTicker(title)
     }
 
     fun setProgress(progress: Int, progressMessage: String) {
+        update { it.copy(progress = progress, detail = progressMessage) }
         builder.setProgress(100, progress, false)
         builder.setContentText(progressMessage)
         builder.setStyle(NotificationCompat.BigTextStyle().bigText(progressMessage))
     }
 
     fun setFinished(message: String) {
+        update { it.copy(status = Transfer.Status.Done, title = "Received", detail = message) }
         builder = NotificationCompat.Builder(device.context, NotificationHelper.Channels.FILETRANSFER_COMPLETE)
         builder.setContentTitle(message)
             .setTicker(message)
@@ -96,6 +102,7 @@ internal class ReceiveNotification(private val device: Device, private val jobId
 
     fun setFailed(message: String) {
         setFinished(message)
+        update { it.copy(status = Transfer.Status.Failed, title = "Couldn’t receive") }
         builder.setSmallIcon(android.R.drawable.stat_notify_error)
             .setChannelId(NotificationHelper.Channels.FILETRANSFER_ERROR)
     }
@@ -159,6 +166,7 @@ internal class ReceiveNotification(private val device: Device, private val jobId
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
+        update { it.copy(openIntent = intent, detail = "${filename.orEmpty()} from ${device.name} is saved on this phone.") }
         builder.setContentText(device.context.resources.getString(R.string.received_file_text, filename ?: ""))
             .setContentIntent(resultPendingIntent)
 
@@ -166,6 +174,7 @@ internal class ReceiveNotification(private val device: Device, private val jobId
             shareIntent,
             device.context.getString(R.string.share_received_file, destinationUri.lastPathSegment)
         )
+        update { it.copy(shareIntent = shareIntent) }
         val sharePendingIntent = PendingIntent.getActivity(
             device.context,
             Random.nextInt(),

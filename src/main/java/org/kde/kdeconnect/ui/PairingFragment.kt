@@ -5,6 +5,7 @@
  */
 package org.kde.kdeconnect.ui
 
+import org.kde.kdeconnect.ui.aurynk.AurynkActivity
 import android.Manifest
 import android.content.Context
 import android.content.Intent
@@ -151,7 +152,8 @@ class PairingFragment : BaseFragment<DevicesListBinding>() {
                                 localNetworkPermissionLauncher.launch(Manifest.permission.ACCESS_LOCAL_NETWORK)
                             }
                         },
-                        onRefresh = { viewModel.onRefresh() }
+                        onRefresh = { viewModel.onRefresh() },
+                        onSettings = { startActivity(AurynkActivity.intent(requireContext(), AurynkActivity.SETTINGS)) }
                     )
                 }
             }
