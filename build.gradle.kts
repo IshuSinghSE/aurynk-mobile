@@ -93,6 +93,13 @@ android {
             isMinifyEnabled = true
             isShrinkResources = true
         }
+        // Optimised like a release, but signed and named like debug, so it installs over the debug build.
+        create("fast") {
+            initWith(getByName("release"))
+            signingConfig = signingConfigs.getByName("debug")
+            applicationIdSuffix = ".debug"
+            versionNameSuffix = "-fast"
+        }
     }
     lint {
         abortOnError = false

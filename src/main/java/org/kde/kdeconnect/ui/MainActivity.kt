@@ -6,6 +6,7 @@
 
 package org.kde.kdeconnect.ui
 
+import org.kde.kdeconnect.ui.aurynk.showSplash
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
@@ -168,6 +169,11 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
             }
             mDrawerLayout?.closeDrawer(mNavigationView)
             true
+        }
+
+        // Only when opened fresh from the launcher, not on rotation or from a notification
+        if (savedInstanceState == null && intent.action == Intent.ACTION_MAIN && Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+            showSplash()
         }
 
         // Show the transfer screen for files sent or received while the app is open
