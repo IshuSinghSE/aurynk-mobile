@@ -4,6 +4,8 @@
 
 package org.kde.kdeconnect.ui.compose.screen.device
 
+import androidx.compose.foundation.layout.fillMaxWidth
+import org.kde.kdeconnect.ui.compose.components.GlassCard
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -73,7 +75,11 @@ fun DeviceSheets(
                 listOf("This phone’s fingerprint" to ownFingerprint, "Computer’s fingerprint" to remoteFingerprint,
                     "Protocol version" to protocolVersion).forEach { (label, value) ->
                     SectionTitle(label)
-                    SelectionContainer { Text(value, color = Aurynk.Text, fontSize = 13.sp, fontFamily = FontFamily.Monospace) }
+                    GlassCard {
+                        SelectionContainer {
+                            Text(value, Modifier.fillMaxWidth().padding(16.dp), color = Aurynk.Text, fontSize = 13.sp, fontFamily = FontFamily.Monospace)
+                        }
+                    }
                 }
                 PillButton("Close", close)
             }

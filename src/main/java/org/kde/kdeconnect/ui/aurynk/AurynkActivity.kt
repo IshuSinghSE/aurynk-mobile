@@ -4,6 +4,58 @@
 
 package org.kde.kdeconnect.ui.aurynk
 
+import org.kde.kdeconnect.ui.PluginSettingsActivity
+import org.kde.kdeconnect.ui.compose.components.CircleButton
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.draw.clip
+import androidx.compose.material3.Text
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.background
+import androidx.compose.animation.shrinkHorizontally
+import androidx.compose.animation.expandHorizontally
+import org.kde.kdeconnect.Device
+import android.content.SharedPreferences
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.foundation.layout.Column
+import androidx.compose.animation.togetherWith
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.ContentTransform
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.ui.res.painterResource
+import androidx.compose.material3.Icon
+import org.kde.kdeconnect.ui.compose.components.GlassCard
+import androidx.core.graphics.drawable.toBitmap
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.widthIn
@@ -62,13 +114,23 @@ import org.kde.kdeconnect.ui.compose.KdeTheme
 import org.kde.kdeconnect.ui.compose.components.Aurynk
 import org.kde.kdeconnect.ui.compose.components.GlassField
 import org.kde.kdeconnect.ui.compose.components.GlassRow
+import org.kde.kdeconnect.ui.compose.components.Headline
 import org.kde.kdeconnect.ui.compose.components.PillButton
+import org.kde.kdeconnect.ui.compose.screen.device.AurynkSheet
 import org.kde.kdeconnect.ui.compose.components.SectionTitle
 import org.kde.kdeconnect.ui.compose.components.SwitchRow
 import org.kde.kdeconnect.ui.compose.components.TopBar
 import org.kde.kdeconnect.ui.compose.components.aurynkBackground
 import org.kde.kdeconnect_tp.BuildConfig
 import org.kde.kdeconnect_tp.R
+
+/** A new screen comes in from the right, and leaves the same way on the way back. */
+private fun screenTransition(forward: Boolean): ContentTransform {
+    val side = if (forward) 1 else -1
+    val move = tween<IntOffset>(320, easing = CubicBezierEasing(0.2f, 0.8f, 0.2f, 1f))
+    return (slideInHorizontally(move) { side * it / 4 } + fadeIn(tween(220, delayMillis = 60))) togetherWith
+        (slideOutHorizontally(move) { -side * it / 4 } + fadeOut(tween(120)))
+}
 
 /** Aurynk's settings screens. [SETTINGS] and [FEATURES] are the two ways in. */
 class AurynkActivity : ComponentActivity() {
@@ -82,20 +144,27 @@ class AurynkActivity : ComponentActivity() {
         setContent {
             KdeTheme(this) {
                 var stack by rememberSaveable { mutableStateOf(start) }
-                val screen = stack.substringAfterLast('/')
                 val open = { next: String -> stack = "$stack/$next" }
                 val back = { if ('/' in stack) stack = stack.substringBeforeLast('/') else finish() }
                 BackHandler(onBack = back)
 
-                when (screen) {
-                    FEATURES -> Features(deviceId, back, open)
-                    OPTIONS -> Options(deviceId, back, open)
-                    APPS -> AppFilter(deviceId, back)
-                    RENAME -> Rename(back)
-                    TRUSTED -> Trusted(back)
-                    BY_IP -> AddByIp(back)
-                    ABOUT -> About(back)
-                    else -> AppSettings(deviceId != null, back, open)
+                // One backdrop stays still while the screens slide over it
+                val saved = rememberSaveableStateHolder()
+                Box(Modifier.fillMaxSize().aurynkBackground(Aurynk.Blue)) {
+                    AnimatedContent(stack, transitionSpec = { screenTransition(targetState.length > initialState.length) }, label = "screen") { at ->
+                        // Keeps each screen's scroll position and typed text while another is on top
+                        saved.SaveableStateProvider(at) {
+                            when (at.substringAfterLast('/')) {
+                                FEATURES, OPTIONS -> Features(deviceId, back)  { open(it) }
+                                APPS -> AppFilter(deviceId, back)
+                                RENAME -> Rename(back)
+                                TRUSTED -> Trusted(back)
+                                BY_IP -> AddByIp(back)
+                                ABOUT -> About(back)
+                                else -> AppSettings(deviceId != null, back, open)
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -119,20 +188,78 @@ class AurynkActivity : ComponentActivity() {
 }
 
 @Composable
-private fun Page(title: String, onBack: () -> Unit, content: LazyListScope.() -> Unit) {
-    Box(Modifier.fillMaxSize().aurynkBackground(Aurynk.Blue).safeDrawingPadding(), contentAlignment = Alignment.TopCenter) {
-    LazyColumn(
-        modifier = Modifier.widthIn(max = 600.dp).fillMaxSize().padding(horizontal = 20.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        item {
-            Spacer(Modifier.height(16.dp))
-            TopBar(onBack = onBack, title = title)
-            Spacer(Modifier.height(8.dp))
+private fun Page(
+    title: String,
+    onBack: () -> Unit,
+    gap: Dp = 8.dp,
+    state: LazyListState = rememberLazyListState(),
+    header: (@Composable () -> Unit)? = null,
+    content: LazyListScope.() -> Unit,
+) {
+    Box(Modifier.fillMaxSize().safeDrawingPadding(), contentAlignment = Alignment.TopCenter) {
+        Column(Modifier.widthIn(max = 600.dp).fillMaxSize().padding(horizontal = 20.dp)) {
+            // A header of its own stays put while the list scrolls under it
+            if (header != null) {
+                Spacer(Modifier.height(16.dp))
+                header()
+                Spacer(Modifier.height(8.dp))
+            }
+            LazyColumn(Modifier.fillMaxSize(), state = state, verticalArrangement = Arrangement.spacedBy(gap)) {
+                if (header == null) item {
+                    Spacer(Modifier.height(16.dp))
+                    TopBar(onBack = onBack, title = title)
+                    Spacer(Modifier.height(8.dp))
+                }
+                content()
+                item { Spacer(Modifier.height(16.dp)) }
+            }
         }
-        content()
-        item { Spacer(Modifier.height(16.dp)) }
     }
+}
+
+/** The title bar with a search icon at its right, which opens into a field and closes again. */
+@Composable
+private fun SearchBar(title: String, onBack: () -> Unit, open: Boolean, query: String, onOpen: (Boolean) -> Unit, onQuery: (String) -> Unit) {
+    val focus = remember { FocusRequester() }
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 44.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        CircleButton(R.drawable.ic_aurynk_back, "Back", onBack)
+        Box(Modifier.weight(1f).height(44.dp), contentAlignment = Alignment.CenterStart) {
+            androidx.compose.animation.AnimatedVisibility(!open, enter = fadeIn(tween(200, delayMillis = 100)), exit = fadeOut(tween(100))) {
+                Text(title, color = Aurynk.Text, fontSize = 20.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+            }
+            // Grows out of the search icon, and shrinks back into it
+            androidx.compose.animation.AnimatedVisibility(
+                open, Modifier.align(Alignment.CenterEnd),
+                enter = expandHorizontally(tween(280), expandFrom = Alignment.End) + fadeIn(tween(200)),
+                exit = shrinkHorizontally(tween(220), shrinkTowards = Alignment.End) + fadeOut(tween(180)),
+            ) {
+                BasicTextField(
+                    value = query,
+                    onValueChange = onQuery,
+                    singleLine = true,
+                    textStyle = TextStyle(color = Aurynk.Text, fontSize = 15.sp),
+                    cursorBrush = SolidColor(Aurynk.Blue),
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                    modifier = Modifier.fillMaxWidth().focusRequester(focus),
+                    decorationBox = { field ->
+                        Box(
+                            Modifier.height(44.dp).clip(CircleShape).background(Aurynk.Fill).padding(horizontal = 18.dp),
+                            contentAlignment = Alignment.CenterStart,
+                        ) {
+                            if (query.isEmpty()) Text("Search apps", color = Aurynk.SubText, fontSize = 15.sp)
+                            field()
+                        }
+                    },
+                )
+                LaunchedEffect(Unit) { focus.requestFocus() }
+            }
+        }
+        if (open) CircleButton(R.drawable.ic_aurynk_close, "Close search") { onOpen(false) }
+        else CircleButton(R.drawable.ic_aurynk_search, "Search apps") { onOpen(true) }
     }
 }
 
@@ -147,46 +274,28 @@ private fun AppSettings(hasDevice: Boolean, onBack: () -> Unit, open: (String) -
         }.start()
     }
     Page("Settings", onBack) {
-        item { GlassRow(R.drawable.ic_device_phone_32dp, "Phone name", DeviceHelper.getDeviceName(context)) { open("rename") } }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) item {
-            GlassRow(R.drawable.ic_baseline_info_24, "Persistent notification", "Set in Android settings") {
-                context.startActivity(
-                    Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
-                )
+        item {
+            GlassCard {
+                GlassRow(R.drawable.ic_aurynk_phone, "Phone name", DeviceHelper.getDeviceName(context)) { open("rename") }
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    GlassRow(R.drawable.ic_aurynk_persistent, "Persistent notification", "Set in Android settings") {
+                        context.startActivity(
+                            Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+                        )
+                    }
+                }
+                GlassRow(R.drawable.ic_aurynk_network, "Trusted networks", "Limit discovery") { open("trusted") }
+                GlassRow(R.drawable.ic_aurynk_address, "Add by IP address", "When discovery fails") { open("ip") }
+                if (hasDevice) GlassRow(R.drawable.ic_aurynk_features, "Features", "What your computer can do") { open("features") }
+                GlassRow(R.drawable.ic_aurynk_logs, "Export logs", "For troubleshooting") { export.launch("aurynk-log.txt") }
+                GlassRow(R.drawable.ic_aurynk_about, "About", "Version, licences") { open("about") }
             }
         }
-        item { GlassRow(R.drawable.ic_wifi, "Trusted networks", "Limit discovery") { open("trusted") } }
-        item { GlassRow(R.drawable.ic_aurynk_plus, "Add by IP address", "When discovery fails") { open("ip") } }
-        if (hasDevice) item {
-            GlassRow(R.drawable.ic_settings_white_32dp, "Features", "Turn features on or off") { open("features") }
-        }
-        item {
-            GlassRow(R.drawable.ic_baseline_info_24, "Export logs", "For troubleshooting") { export.launch("aurynk-log.txt") }
-        }
-        item { GlassRow(R.drawable.ic_baseline_info_24, "About", "Version, licences") { open("about") } }
     }
 }
 
 @Composable
 private fun Features(deviceId: String?, onBack: () -> Unit, open: (String) -> Unit) {
-    val device = deviceId?.let { KdeConnect.getInstance().getDevice(it) }
-    var changed by remember { mutableIntStateOf(0) }
-    Page("Features", onBack) {
-        if (device == null) return@Page
-        items(PluginFactory.sortPluginList(device.supportedPlugins), key = { it }) { key ->
-            val info = PluginFactory.getPluginInfo(key)
-            val enabled = remember(changed) { device.isPluginEnabled(key) }
-            SwitchRow(info.displayName, info.description, enabled, beta = key == "SftpPlugin") {
-                device.setPluginEnabled(key, it)
-                changed++
-            }
-        }
-        item { GlassRow(R.drawable.ic_settings_white_32dp, "Feature options", "Files, clipboard, ringing") { open("options") } }
-    }
-}
-
-@Composable
-private fun Options(deviceId: String?, onBack: () -> Unit, open: (String) -> Unit) {
     val context = LocalContext.current
     val device = deviceId?.let { KdeConnect.getInstance().getDevice(it) }
     val app = remember { PreferenceManager.getDefaultSharedPreferences(context) }
@@ -199,7 +308,7 @@ private fun Options(deviceId: String?, onBack: () -> Unit, open: (String) -> Uni
             changed++
         }
     }
-    val findPhone = device?.loadedPlugins?.get("FindMyPhonePlugin")?.preferences
+    val findPhone = remember { device?.let { savedSettings(context, it, "FindMyPhonePlugin") } }
     val ringtoneKey = context.getString(R.string.findmyphone_preference_key_ringtone)
     val ringtone = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         @Suppress("DEPRECATION")
@@ -212,52 +321,140 @@ private fun Options(deviceId: String?, onBack: () -> Unit, open: (String) -> Uni
         changed++
     }
 
-    Page("Feature options", onBack) {
-        item { SectionTitle("Files") }
-        item {
-            val custom = remember(changed) { app.getBoolean("share_destination_custom", false) }
-            GlassRow(R.drawable.ic_baseline_info_24, "Destination folder", if (custom) "Chosen folder" else "Downloads") {
-                folder.launch(null)
+
+    // Browsing files needs its own access, asked for when the feature is switched on
+    val files = remember { device?.let { PluginFactory.instantiatePluginForDevice(context, "SftpPlugin", it) } }
+    var askForFiles by remember { mutableStateOf(false) }
+    val fileAccess = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+        device?.reloadPluginsFromSettings()
+        changed++
+    }
+    val allowFiles = {
+        if (device != null) fileAccess.launch(
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, Uri.parse("package:${context.packageName}"))
+            } else {
+                PluginSettingsActivity.createIntent(context, device.deviceId, "SftpPlugin")
             }
-        }
-        item {
-            val on = remember(changed) { app.getBoolean("share_notification_preference", true) }
-            SwitchRow("Sound on receive", "Vibrate and play a sound", on) {
-                app.edit { putBoolean("share_notification_preference", it) }
-                changed++
-            }
-        }
-        device?.loadedPlugins?.get("ClipboardPlugin")?.preferences?.let { clipboard ->
-            val key = context.getString(R.string.clipboard_preference_key_skip_sensitive)
-            item { SectionTitle("Clipboard") }
-            item {
-                val on = remember(changed) { clipboard.getBoolean(key, false) }
-                SwitchRow("Skip passwords", "Don’t sync sensitive text", on) {
-                    clipboard.edit { putBoolean(key, it) }
-                    changed++
-                }
-            }
-        }
-        device?.loadedPlugins?.get("NotificationsPlugin")?.let {
-            item { SectionTitle("Notifications") }
-            item { GlassRow(R.drawable.ic_baseline_info_24, "Notification apps", "Choose what is sent") { open("apps") } }
-        }
-        if (findPhone != null) {
-            item { SectionTitle("Find my phone") }
-            item {
-                GlassRow(R.drawable.ic_device_phone_32dp, "Ringtone", "Choose a sound") {
-                    ringtone.launch(Intent(RingtoneManager.ACTION_RINGTONE_PICKER))
-                }
-            }
-            item {
-                val on = remember(changed) { findPhone.getBoolean(flashKey, false) }
-                SwitchRow("Flash torch", "Needs camera permission", on) {
-                    if (it) camera.launch(Manifest.permission.CAMERA) else findPhone.edit { putBoolean(flashKey, false) }
-                    changed++
-                }
-            }
+        )
+    }
+    if (askForFiles) AurynkSheet({ askForFiles = false }) {
+        Headline(
+            "Let your computer browse files?",
+            context.getString(
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) R.string.sftp_manage_storage_permission_explanation
+                else R.string.sftp_saf_permission_explanation
+            ),
+        )
+        PillButton("Continue", { askForFiles = false; allowFiles() }, primary = true)
+        PillButton("Not now", { askForFiles = false })
+    }
+
+    @Composable
+    fun FeatureSwitch(key: String) {
+        val info = PluginFactory.getPluginInfo(key)
+        val enabled = remember(changed) { device?.isPluginEnabled(key) == true }
+        SwitchRow(info.displayName, info.description, enabled, leading = { RowIcon(featureIcon(key)) }, beta = key == "SftpPlugin") {
+            device?.setPluginEnabled(key, it)
+            changed++
+            if (it && key == "SftpPlugin" && files?.checkRequiredPermissions() == false) askForFiles = true
         }
     }
+
+    @Composable
+    fun FilesOptions() {
+        val custom = remember(changed) { app.getBoolean("share_destination_custom", false) }
+        GlassRow(R.drawable.ic_aurynk_folder, "Destination folder", if (custom) "Chosen folder" else "Downloads") {
+            folder.launch(null)
+        }
+        val on = remember(changed) { app.getBoolean("share_notification_preference", true) }
+        SwitchRow("Sound on receive", "Vibrate and play a sound", on, leading = { RowIcon(R.drawable.ic_aurynk_sound) }) {
+            app.edit { putBoolean("share_notification_preference", it) }
+            changed++
+        }
+    }
+
+    Page("Features", onBack) {
+        // Without a computer there are no features to switch, but received files still need a folder
+        if (device == null) {
+            item { GlassCard { FilesOptions() } }
+            return@Page
+        }
+        // File access stays listed even when the connected computer can't browse, so it can always be switched off
+        val (withOptions, plain) = PluginFactory.sortPluginList(device.supportedPlugins + "SftpPlugin")
+            .partition { it in setOf("SharePlugin", "ClipboardPlugin", "NotificationsPlugin", "FindMyPhonePlugin", "SftpPlugin") }
+        items(withOptions, key = { it }) { key ->
+            GlassCard {
+                FeatureSwitch(key)
+                val enabled = remember(changed) { device.isPluginEnabled(key) }
+                AnimatedVisibility(enabled) {
+                    Column {
+                        HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = Color(0x1FFFFFFF))
+                        when (key) {
+                            "SharePlugin" -> FilesOptions()
+                            "ClipboardPlugin" -> remember { savedSettings(context, device, key) }?.let { clipboard ->
+                                val skip = context.getString(R.string.clipboard_preference_key_skip_sensitive)
+                                val on = remember(changed) { clipboard.getBoolean(skip, false) }
+                                SwitchRow("Skip passwords", "Don’t sync sensitive text", on, leading = { RowIcon(R.drawable.ic_aurynk_password) }) {
+                                    clipboard.edit { putBoolean(skip, it) }
+                                    changed++
+                                }
+                            }
+                            "SftpPlugin" -> {
+                                val allowed = remember(changed) { files?.checkRequiredPermissions() == true }
+                                GlassRow(R.drawable.ic_aurynk_folder, "File access", if (allowed) "Allowed" else "Not allowed yet") {
+                                    allowFiles()
+                                }
+                            }
+                            "NotificationsPlugin" ->
+                                GlassRow(R.drawable.ic_aurynk_apps, "Notification apps", "Choose what is sent") { open("apps") }
+                            "FindMyPhonePlugin" -> if (findPhone != null) {
+                                GlassRow(R.drawable.ic_aurynk_ringtone, "Ringtone", "Choose a sound") {
+                                    ringtone.launch(Intent(RingtoneManager.ACTION_RINGTONE_PICKER))
+                                }
+                                val on = remember(changed) { findPhone.getBoolean(flashKey, false) }
+                                SwitchRow("Flash torch", "Needs camera permission", on, leading = { RowIcon(R.drawable.ic_aurynk_torch) }) {
+                                    if (it) camera.launch(Manifest.permission.CAMERA) else findPhone.edit { putBoolean(flashKey, false) }
+                                    changed++
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        if (plain.isNotEmpty()) item { GlassCard { plain.forEach { FeatureSwitch(it) } } }
+    }
+}
+
+/** A feature's settings, readable while the computer is away and the plugin is not loaded. */
+private fun savedSettings(context: Context, device: Device, key: String): SharedPreferences? =
+    (device.loadedPlugins[key] ?: PluginFactory.instantiatePluginForDevice(context, key, device))?.preferences
+
+private fun featureIcon(key: String) = when (key) {
+    "BatteryPlugin" -> R.drawable.ic_aurynk_battery
+    "ClipboardPlugin" -> R.drawable.ic_aurynk_clipboard
+    "SharePlugin" -> R.drawable.ic_aurynk_files
+    "NotificationsPlugin" -> R.drawable.ic_aurynk_bell
+    "PingPlugin" -> R.drawable.ic_aurynk_ping
+    "SftpPlugin" -> R.drawable.ic_aurynk_browse
+    "MprisReceiverPlugin" -> R.drawable.ic_aurynk_media
+    "FindMyPhonePlugin" -> R.drawable.ic_aurynk_ring
+    else -> R.drawable.ic_aurynk_features
+}
+
+@Composable
+private fun RowIcon(icon: Int) {
+    Icon(painterResource(icon), contentDescription = null, tint = Aurynk.Text, modifier = Modifier.size(22.dp))
+}
+
+private class AppEntry(val pkg: String, val name: String, val icon: ImageBitmap)
+
+/** The shape of one row in a card of [count] rows: only the card's own corners are rounded. */
+private fun cardShape(index: Int, count: Int): Shape {
+    val top = if (index == 0) 16.dp else 0.dp
+    val bottom = if (index == count - 1) 16.dp else 0.dp
+    return RoundedCornerShape(top, top, bottom, bottom)
 }
 
 @Composable
@@ -267,45 +464,84 @@ private fun AppFilter(deviceId: String?, onBack: () -> Unit) {
     val screenPrefs = remember {
         deviceId?.let { KdeConnect.getInstance().getDevice(it) }?.loadedPlugins?.get("NotificationsPlugin")?.preferences
     }
-    var apps by remember { mutableStateOf<List<Pair<String, String>>>(emptyList()) }
+    var apps by remember { mutableStateOf<List<AppEntry>>(emptyList()) }
     var changed by remember { mutableIntStateOf(0) }
+    var query by rememberSaveable { mutableStateOf("") }
+    var open by rememberSaveable { mutableStateOf(false) }
+    val list = rememberLazyListState()
+    val search = { value: Boolean ->
+        open = value
+        if (!value) query = ""
+    }
+    // Back closes the search before it leaves the screen
+    BackHandler(open) { search(false) }
+    LaunchedEffect(open, query) { list.scrollToItem(0) }
+    val shown = remember(apps, query) { apps.filter { it.name.contains(query.trim(), ignoreCase = true) } }
+    val iconSize = with(LocalDensity.current) { 32.dp.roundToPx() }
     LaunchedEffect(Unit) {
         apps = withContext(Dispatchers.IO) {
             val manager = context.packageManager
             manager.getInstalledApplications(0)
                 .filter { manager.getLaunchIntentForPackage(it.packageName) != null }
-                .map { it.packageName to it.loadLabel(manager).toString() }
-                .sortedBy { it.second.lowercase() }
+                .map {
+                    AppEntry(it.packageName, it.loadLabel(manager).toString(),
+                        it.loadIcon(manager).toBitmap(iconSize, iconSize).asImageBitmap())
+                }
+                .sortedBy { it.name.lowercase() }
         }
     }
-    Page("Notification apps", onBack) {
-        if (screenPrefs != null) item {
+    Page("Notification apps", onBack, gap = 0.dp, state = list, header = {
+        SearchBar("Notification apps", onBack, open, query, search) { query = it }
+    }) {
+        // While searching, only the apps are shown
+        if (!open) item {
             val key = context.getString(R.string.pref_notification_screen_off_key)
-            val on = remember(changed) { screenPrefs.getBoolean(key, false) }
-            SwitchRow("Only when screen is off", null, on) {
-                screenPrefs.edit { putBoolean(key, it) }
+            val rows = if (screenPrefs != null) 3 else 2
+            val contents = remember(changed) { database.isBlockedForAll(AppDatabase.PrivacyOptions.BLOCK_CONTENTS) }
+            SwitchRow("Block message contents", "Send titles only", contents, cardShape(0, rows), { RowIcon(R.drawable.ic_aurynk_contents_off) }) {
+                database.setBlockedForAll(AppDatabase.PrivacyOptions.BLOCK_CONTENTS, it)
                 changed++
             }
+            val images = remember(changed) { database.isBlockedForAll(AppDatabase.PrivacyOptions.BLOCK_IMAGES) }
+            SwitchRow("Block images", null, images, cardShape(1, rows), { RowIcon(R.drawable.ic_aurynk_image_off) }) {
+                database.setBlockedForAll(AppDatabase.PrivacyOptions.BLOCK_IMAGES, it)
+                changed++
+            }
+            if (screenPrefs != null) {
+                val off = remember(changed) { screenPrefs.getBoolean(key, false) }
+                SwitchRow("Only when screen is off", null, off, cardShape(2, rows), { RowIcon(R.drawable.ic_aurynk_screen_off) }) {
+                    screenPrefs.edit { putBoolean(key, it) }
+                    changed++
+                }
+            }
         }
-        item { SectionTitle("Apps") }
-        item {
+        if (!open) item { SectionTitle("Apps") }
+        val searching = query.isNotBlank()
+        // "All apps" is left out of search results, so it is never mistaken for "all of these"
+        val first = if (searching) 0 else 1
+        if (!searching) item {
             val all = remember(changed) { database.allEnabled }
-            SwitchRow("All apps", null, all) {
+            SwitchRow("All apps", null, all, cardShape(0, shown.size + 1)) {
                 database.allEnabled = it
                 changed++
             }
         }
-        items(apps, key = { it.first }) { (pkg, name) ->
-            val on = remember(changed) { database.isEnabled(pkg) }
-            val hidden = remember(changed) { database.getPrivacy(pkg, AppDatabase.PrivacyOptions.BLOCK_CONTENTS) }
-            SwitchRow(name, if (hidden) "Titles only" else null, on) {
-                database.setEnabled(pkg, it)
-                changed++
+        if (searching && shown.isEmpty() && apps.isNotEmpty()) item {
+            GlassRow(R.drawable.ic_aurynk_about, "No apps match")
+        }
+        itemsIndexed(shown, key = { _, app -> app.pkg }) { index, app ->
+            val on = remember(changed) { database.isEnabled(app.pkg) }
+            val titlesOnly = remember(changed) {
+                !database.isBlockedForAll(AppDatabase.PrivacyOptions.BLOCK_CONTENTS) &&
+                    database.getPrivacy(app.pkg, AppDatabase.PrivacyOptions.BLOCK_CONTENTS)
             }
-            if (on) SwitchRow("Hide $name message text", null, hidden) {
-                database.setPrivacy(pkg, AppDatabase.PrivacyOptions.BLOCK_CONTENTS, it)
-                database.setPrivacy(pkg, AppDatabase.PrivacyOptions.BLOCK_IMAGES, it)
-                changed++
+            // Rows glide to their new places as the search narrows
+            Box(Modifier.animateItem()) {
+                SwitchRow(app.name, if (titlesOnly) "Titles only" else null, on, cardShape(index + first, shown.size + first),
+                    { Image(app.icon, contentDescription = null, modifier = Modifier.size(32.dp)) }) {
+                    database.setEnabled(app.pkg, it)
+                    changed++
+                }
             }
         }
     }
@@ -358,11 +594,15 @@ private fun Trusted(onBack: () -> Unit) {
         }
         if (!all) {
             item { SectionTitle("Trusted") }
-            if (networks.isEmpty()) item { GlassRow(R.drawable.ic_wifi, "No trusted networks yet") }
-            items(networks) { network ->
-                GlassRow(R.drawable.ic_wifi, network, "Tap to remove") {
-                    helper.trustedNetworks = helper.trustedNetworks - network
-                    changed++
+            item {
+                GlassCard {
+                    if (networks.isEmpty()) GlassRow(R.drawable.ic_aurynk_network, "No trusted networks yet")
+                    networks.forEach { network ->
+                        GlassRow(R.drawable.ic_aurynk_network, network, "Tap to remove", chevron = false) {
+                            helper.trustedNetworks = helper.trustedNetworks - network
+                            changed++
+                        }
+                    }
                 }
             }
             if (current != null && current !in networks) item {
@@ -403,9 +643,15 @@ private fun AddByIp(onBack: () -> Unit) {
                 }
             }, primary = true)
         }
-        if (hosts.isNotEmpty()) item { SectionTitle("Added") }
-        items(hosts) { host ->
-            GlassRow(R.drawable.ic_device_laptop_32dp, host, "Tap to remove") { save(hosts - host) }
+        if (hosts.isNotEmpty()) {
+            item { SectionTitle("Added") }
+            item {
+                GlassCard {
+                    hosts.forEach { host ->
+                        GlassRow(R.drawable.ic_device_laptop_32dp, host, "Tap to remove", chevron = false) { save(hosts - host) }
+                    }
+                }
+            }
         }
     }
 }
@@ -414,15 +660,15 @@ private fun AddByIp(onBack: () -> Unit) {
 private fun About(onBack: () -> Unit) {
     val context = LocalContext.current
     Page("About", onBack) {
-        item { GlassRow(R.drawable.ic_device_phone_32dp, "Aurynk", "Version ${BuildConfig.VERSION_NAME}") }
         item {
-            GlassRow(R.drawable.ic_baseline_info_24, "Open source licences", "Built on KDE Connect (GPL). Icons by Lucide (ISC)") {
-                context.startActivity(Intent(context, LicensesActivity::class.java))
-            }
-        }
-        item {
-            GlassRow(R.drawable.ic_baseline_info_24, "Source code", "This app is open source") {
-                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/IshuSinghSE/aurynk-mobile")))
+            GlassCard {
+                GlassRow(R.drawable.ic_aurynk_phone, "Aurynk", "Version ${BuildConfig.VERSION_NAME}")
+                GlassRow(R.drawable.ic_aurynk_files, "Open source licences", "Built on KDE Connect (GPL). Icons by Lucide (ISC)") {
+                    context.startActivity(Intent(context, LicensesActivity::class.java))
+                }
+                GlassRow(R.drawable.ic_aurynk_source, "Source code", "This app is open source") {
+                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/IshuSinghSE/aurynk-mobile")))
+                }
             }
         }
     }

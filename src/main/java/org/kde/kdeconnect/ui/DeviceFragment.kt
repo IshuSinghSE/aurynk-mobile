@@ -22,7 +22,6 @@ import android.view.ViewGroup
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityManager
 import androidx.activity.OnBackPressedCallback
-import androidx.annotation.StringRes
 import androidx.annotation.UiThread
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.platform.ViewCompositionStrategy
@@ -211,7 +210,7 @@ class DeviceFragment : BaseFragment<ActivityDeviceBinding>() {
                                 val pluginsWithButtons =
                                     device.loadedPlugins.values.flatMap { plugin -> plugin.getUiButtons() } +
                                         device.getPlugin<PingPlugin>()?.getUiMenuEntries().orEmpty().map {
-                                            Plugin.PluginUiButton(it.name, R.drawable.ic_wifi, it.onClick)
+                                            Plugin.PluginUiButton(it.name, R.drawable.ic_aurynk_ping, it.onClick)
                                         }
                                 val pluginsNeedPermissions =
                                     device.pluginsWithoutPermissions.values.filter { plugin ->
@@ -239,7 +238,8 @@ class DeviceFragment : BaseFragment<ActivityDeviceBinding>() {
                                     onBack = back,
                                     onGear = { sheet = DeviceSheet.Menu },
                                     deviceName = device.name,
-                                    status = connectionStatus(),
+                                    status = "Connected",
+                                    battery = device.getPlugin<BatteryPlugin>()?.remoteBatteryInfo,
                                     pluginsWithButtons = pluginsWithButtons,
                                     pluginsNeedPermissions = pluginsNeedPermissions,
                                     pluginsNeedOptionalPermissions = pluginsNeedOptionalPermissions,
@@ -349,17 +349,4 @@ class DeviceFragment : BaseFragment<ActivityDeviceBinding>() {
                 }
             }
         }
-
-
-    /** "Connected", with the computer's battery when it has sent one. */
-    private fun connectionStatus(): String {
-        val battery = device?.getPlugin<BatteryPlugin>()?.remoteBatteryInfo ?: return "Connected"
-        @StringRes
-        val resId = when {
-            battery.isCharging -> R.string.battery_status_charging_format
-            BatteryPlugin.isLowBattery(battery) -> R.string.battery_status_low_format
-            else -> R.string.battery_status_format
-        }
-        return "Connected · " + getString(resId, battery.currentCharge)
-    }
 }

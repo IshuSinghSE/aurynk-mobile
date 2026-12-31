@@ -4,6 +4,26 @@
 
 package org.kde.kdeconnect.ui.compose.components
 
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.CompositionLocalProvider
+import kotlin.math.roundToInt
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.draw.shadow
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.LocalIndication
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -19,8 +39,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import org.kde.kdeconnect_tp.R
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.ColumnScope
@@ -66,6 +84,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
@@ -145,20 +164,29 @@ fun Orb(icon: Int, tint: Color, pulse: Boolean = false, modifier: Modifier = Mod
 }
 
 @Composable
-fun Headline(title: String, subtitle: String) {
+fun Headline(title: String, subtitle: String, extra: (@Composable () -> Unit)? = null) {
     Column(Modifier.fillMaxWidth().rise(1), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text(title, Modifier.fillMaxWidth(), color = Aurynk.Text, fontSize = 28.sp, lineHeight = 34.sp,
             fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
-        Text(subtitle, Modifier.fillMaxWidth(), color = Aurynk.SubText, fontSize = 15.sp, lineHeight = 22.sp,
-            textAlign = TextAlign.Center)
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(subtitle, Modifier.weight(1f, fill = false), color = Aurynk.SubText, fontSize = 15.sp, lineHeight = 22.sp,
+                textAlign = TextAlign.Center)
+            extra?.invoke()
+        }
     }
 }
 
 @Composable
 fun PillButton(label: String, onClick: () -> Unit, primary: Boolean = false) {
+    val interaction = remember { MutableInteractionSource() }
     Button(
         onClick = onClick,
-        modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp).rise(3),
+        interactionSource = interaction,
+        modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp).rise(3).pressScale(interaction, 0.97f),
         shape = CircleShape,
         colors = ButtonDefaults.buttonColors(
             containerColor = if (primary) Color.White else Aurynk.Fill,
@@ -189,7 +217,18 @@ private fun RowTitle(title: String, beta: Boolean) {
     }
 }
 
-/** A rounded row with an icon, used for computers and for warnings. */
+/** True for rows inside a [GlassCard], which then draws their background. */
+private val LocalInCard = compositionLocalOf { false }
+
+/** One rounded card around the rows of a section. */
+@Composable
+fun GlassCard(content: @Composable ColumnScope.() -> Unit) {
+    Column(Modifier.fillMaxWidth().rise(2).clip(RoundedCornerShape(16.dp)).background(Aurynk.Fill)) {
+        CompositionLocalProvider(LocalInCard provides true) { content() }
+    }
+}
+
+/** A row with an icon: on its own for a warning, or one of the rows of a [GlassCard]. */
 @Composable
 fun GlassRow(
     icon: Int,
@@ -197,16 +236,18 @@ fun GlassRow(
     subtitle: String? = null,
     tint: Color? = null,
     beta: Boolean = false,
+    chevron: Boolean = true,
     onClick: (() -> Unit)? = null,
 ) {
-    val shape = RoundedCornerShape(16.dp)
+    val inCard = LocalInCard.current
+    val shape = RoundedCornerShape(if (inCard) 0.dp else 16.dp)
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .rise(2)
+            .then(if (inCard) Modifier else Modifier.rise(2))
             .heightIn(min = 60.dp)
             .clip(shape)
-            .background(tint?.copy(alpha = 0.14f) ?: Aurynk.Fill)
+            .background(tint?.copy(alpha = 0.14f) ?: if (inCard) Color.Transparent else Aurynk.Fill)
             .then(if (tint != null) Modifier.border(1.dp, tint.copy(alpha = 0.45f), shape) else Modifier)
             .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
             .padding(horizontal = 16.dp, vertical = 12.dp),
@@ -218,6 +259,8 @@ fun GlassRow(
             RowTitle(title, beta)
             if (subtitle != null) Text(subtitle, color = Aurynk.SubText, fontSize = 13.sp, lineHeight = 18.sp)
         }
+        // Only rows that lead somewhere, and are not warnings, point onwards
+        if (chevron && onClick != null && tint == null) Text("›", Modifier.clearAndSetSemantics {}, color = Aurynk.SubText, fontSize = 20.sp)
     }
 }
 
@@ -284,8 +327,10 @@ private fun Pane(modifier: Modifier, align: Alignment.Vertical, content: @Compos
 
 @Composable
 fun CircleButton(icon: Int, label: String, onClick: () -> Unit) {
+    val interaction = remember { MutableInteractionSource() }
     Box(
-        modifier = Modifier.size(44.dp).clip(CircleShape).background(Aurynk.Fill).clickable(onClick = onClick),
+        modifier = Modifier.size(44.dp).pressScale(interaction, 0.9f).clip(CircleShape).background(Aurynk.Fill)
+            .clickable(interaction, LocalIndication.current, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
         Icon(painterResource(icon), contentDescription = label, tint = Aurynk.Text, modifier = Modifier.size(22.dp))
@@ -307,24 +352,124 @@ fun TopBar(onBack: (() -> Unit)? = null, title: String = "", onAdd: (() -> Unit)
     }
 }
 
-/** A row with a switch. */
+/** A row with a switch. [shape] lets neighbouring rows join into one card. */
 @Composable
-fun SwitchRow(title: String, subtitle: String?, checked: Boolean, beta: Boolean = false, onChange: (Boolean) -> Unit) {
+fun SwitchRow(
+    title: String,
+    subtitle: String?,
+    checked: Boolean,
+    shape: Shape = RoundedCornerShape(16.dp),
+    leading: (@Composable () -> Unit)? = null,
+    beta: Boolean = false,
+    onChange: (Boolean) -> Unit,
+) {
+    val inCard = LocalInCard.current
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
     Row(
-        modifier = Modifier.fillMaxWidth().heightIn(min = 60.dp).clip(RoundedCornerShape(16.dp))
-            .background(Aurynk.Fill).clickable { onChange(!checked) }.padding(horizontal = 16.dp, vertical = 10.dp),
+        // The whole row is the switch, so screen readers announce one control with its state
+        modifier = Modifier.fillMaxWidth().heightIn(min = 60.dp).clip(if (inCard) RectangleShape else shape)
+            .background(if (inCard) Color.Transparent else Aurynk.Fill)
+            .toggleable(checked, interaction, LocalIndication.current, role = Role.Switch, onValueChange = onChange)
+            .padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
+        leading?.invoke()
         Column(Modifier.weight(1f)) {
             RowTitle(title, beta)
             if (subtitle != null) Text(subtitle, color = Aurynk.SubText, fontSize = 13.sp, lineHeight = 18.sp)
         }
-        Switch(
-            checked = checked, onCheckedChange = onChange,
-            colors = SwitchDefaults.colors(checkedTrackColor = Color(0xFF30C759), checkedThumbColor = Color.White),
+        AurynkSwitch(checked, pressed)
+    }
+}
+
+/**
+ * A switch with an Apple blue gradient track and a white knob that springs across and stretches
+ * while pressed. It only draws; the row around it takes the taps.
+ */
+@Composable
+private fun AurynkSwitch(checked: Boolean, pressed: Boolean) {
+    val on by animateFloatAsState(if (checked) 1f else 0f, tween(220), label = "trackOn")
+    val width by animateDpAsState(if (pressed) 28.dp else 24.dp, tween(180), label = "knobWidth")
+    val at by animateFloatAsState(
+        if (checked) 1f else 0f, tween(280, easing = CubicBezierEasing(0.34f, 1.56f, 0.64f, 1f)), label = "knobAt"
+    )
+    Box(Modifier.size(50.dp, 30.dp).clip(CircleShape).background(Color(0xFF62626E))) {
+        // The blue fades in over the grey track
+        Box(
+            Modifier.matchParentSize().graphicsLayer { alpha = on }
+                .background(Brush.linearGradient(listOf(Color(0xFF0A84FF), Color(0xFF0066FF))))
+        )
+        Box(
+            Modifier.padding(3.dp).offset { IntOffset(((44.dp - width).toPx() * at).roundToInt(), 0) }
+                .size(width, 24.dp)
+                .shadow(3.dp, CircleShape)
+                .background(Color.White, CircleShape)
         )
     }
+}
+
+/**
+ * A battery filled to [charge] percent and coloured by how much is left, with the number beside it.
+ * A bolt marks charging.
+ */
+@Composable
+fun BatteryLevel(charge: Int, charging: Boolean) {
+    val level = charge.coerceIn(0, 100)
+    val color = when {
+        level <= 20 -> Aurynk.Red
+        level <= 50 -> Aurynk.Amber
+        level <= 80 -> Color(0xFFB4E05A)
+        else -> Aurynk.Green
+    }
+    var shown by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { shown = true }
+    val fill by animateFloatAsState(if (shown) level.toFloat() else 0f, tween(700, delayMillis = 150), label = "battery")
+    val spoken = "Battery $level percent" + if (charging) ", charging" else ""
+    Row(
+        Modifier.clearAndSetSemantics { contentDescription = spoken },
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Canvas(Modifier.size(26.dp, 13.dp)) {
+            val line = 1.3.dp.toPx()
+            val body = Size(size.width - 3.dp.toPx(), size.height)
+            drawRoundRect(
+                Aurynk.Text.copy(alpha = 0.55f), Offset(line / 2, line / 2), Size(body.width - line, body.height - line),
+                CornerRadius(3.5.dp.toPx()), style = Stroke(line),
+            )
+            drawRoundRect(
+                Aurynk.Text.copy(alpha = 0.55f), Offset(body.width + 1.dp.toPx(), size.height * 0.3f),
+                Size(2.dp.toPx(), size.height * 0.4f), CornerRadius(1.dp.toPx()),
+            )
+            val gap = 2.5.dp.toPx()
+            val full = body.width - 2 * gap
+            if (level > 0) drawRoundRect(
+                color, Offset(gap, gap), Size(maxOf(full * fill / 100f, 2.dp.toPx()), body.height - 2 * gap),
+                CornerRadius(1.5.dp.toPx()),
+            )
+            if (charging) {
+                val w = body.width
+                val h = size.height
+                val bolt = Path().apply {
+                    moveTo(w * 0.58f, -h * 0.12f); lineTo(w * 0.34f, h * 0.56f); lineTo(w * 0.49f, h * 0.56f)
+                    lineTo(w * 0.42f, h * 1.12f); lineTo(w * 0.66f, h * 0.44f); lineTo(w * 0.51f, h * 0.44f); close()
+                }
+                drawPath(bolt, Aurynk.Base, style = Stroke(2.dp.toPx()))
+                drawPath(bolt, Color.White)
+            }
+        }
+        Text("$level%", color = color, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+    }
+}
+
+/** Sinks a little while held, so a button answers the finger before anything happens. */
+@Composable
+private fun Modifier.pressScale(interaction: MutableInteractionSource, to: Float): Modifier {
+    val pressed by interaction.collectIsPressedAsState()
+    val scale by animateFloatAsState(if (pressed) to else 1f, tween(120), label = "press")
+    return graphicsLayer { scaleX = scale; scaleY = scale }
 }
 
 /** Slides up and fades in the first time it appears, a little after the things above it. */
