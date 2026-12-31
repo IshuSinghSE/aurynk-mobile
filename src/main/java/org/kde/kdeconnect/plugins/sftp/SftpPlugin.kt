@@ -40,6 +40,9 @@ class SftpPlugin : Plugin(), OnSharedPreferenceChangeListener {
     override val description: String
         get() = context.resources.getString(R.string.pref_plugin_sftp_desc)
 
+    // It opens the whole storage to the computer, so the user turns it on themselves
+    override val isEnabledByDefault: Boolean = false
+
     override fun checkRequiredPermissions(): Boolean {
         return if (SimpleSftpServer.SUPPORTS_NATIVEFS) {
             Environment.isExternalStorageManager()

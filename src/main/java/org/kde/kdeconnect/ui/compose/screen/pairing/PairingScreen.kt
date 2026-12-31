@@ -170,11 +170,11 @@ private fun PairingScreenContent(
                         }
                         if (!uiState.hasLocalNetworkPermission) item {
                             GlassRow(R.drawable.ic_warning, "Allow nearby devices",
-                                stringResource(R.string.pairing_missing_local_network_permission), Aurynk.Red, onLocalNetworkPermissionClick)
+                                stringResource(R.string.pairing_missing_local_network_permission), Aurynk.Red, onClick = onLocalNetworkPermissionClick)
                         }
                         if (!uiState.hasNotificationsPermission) item {
                             GlassRow(R.drawable.ic_warning, "Turn on notifications",
-                                stringResource(R.string.no_notifications), Aurynk.Amber, onNotificationSettingsClick)
+                                stringResource(R.string.no_notifications), Aurynk.Amber, onClick = onNotificationSettingsClick)
                         }
                         if (uiState.hasDuplicateNames) item {
                             GlassRow(R.drawable.ic_warning, "Two computers share a name",
