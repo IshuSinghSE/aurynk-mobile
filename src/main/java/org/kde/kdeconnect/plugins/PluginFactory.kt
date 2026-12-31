@@ -19,6 +19,7 @@ object PluginFactory {
     private val shippedPlugins = setOf(
         "BatteryPlugin", "ClipboardPlugin", "SharePlugin", "NotificationsPlugin",
         "PingPlugin", "FindMyPhonePlugin", "MprisReceiverPlugin",
+        "SftpPlugin",
     )
 
     fun initPluginInfo(context: Context) {
