@@ -39,7 +39,7 @@ android {
     namespace = "org.kde.kdeconnect_tp"
     compileSdk = 37
     defaultConfig {
-        applicationId = "com.aurynk.companion"
+        applicationId = "com.devindeed.aurynk.companion"
         minSdk = 23 // https://apilevels.com/
         targetSdk = 37
         versionCode = 13708
