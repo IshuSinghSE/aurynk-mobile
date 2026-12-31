@@ -207,7 +207,7 @@ class MprisReceiverPlugin : Plugin() {
 
     override val permissionExplanationDialog: DialogFragment
         get() = StartActivityAlertDialogFragment.Builder()
-            .setTitle(R.string.pref_plugin_mpris)
+            .setTitle(R.string.pref_plugin_mprisreceiver)
             .setMessage(R.string.no_permission_mprisreceiver)
             .setPositiveButton(R.string.open_settings)
             .setNegativeButton(R.string.cancel)

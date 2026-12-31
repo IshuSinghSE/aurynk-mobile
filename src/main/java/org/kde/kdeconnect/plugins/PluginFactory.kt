@@ -18,7 +18,7 @@ object PluginFactory {
     // run nor announced to computers. See docs/MOBILE_FEATURES.md in the Aurynk repository.
     private val shippedPlugins = setOf(
         "BatteryPlugin", "ClipboardPlugin", "SharePlugin", "NotificationsPlugin",
-        "PingPlugin", "FindMyPhonePlugin",
+        "PingPlugin", "FindMyPhonePlugin", "MprisReceiverPlugin",
     )
 
     fun initPluginInfo(context: Context) {
