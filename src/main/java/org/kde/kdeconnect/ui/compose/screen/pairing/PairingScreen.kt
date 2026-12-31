@@ -6,6 +6,7 @@
 
 package org.kde.kdeconnect.ui.compose.screen.pairing
 
+import org.kde.kdeconnect.ui.compose.components.GlassCard
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.safeDrawingPadding
@@ -190,13 +191,17 @@ private fun PairingScreenContent(
                         ).forEach { (header, devices) ->
                             if (devices.isNotEmpty()) {
                                 item { SectionTitle(stringResource(header)) }
-                                items(items = devices, key = { it.id }) { device ->
-                                    GlassRow(
-                                        icon = if (device.icon > 0) device.icon else R.drawable.ic_device_laptop_32dp,
-                                        title = device.name,
-                                        subtitle = if (device.summaryRes > 0) stringResource(device.summaryRes) else null,
-                                        onClick = { onClick(device.id) }
-                                    )
+                                item {
+                                    GlassCard {
+                                        devices.forEach { device ->
+                                            GlassRow(
+                                                icon = if (device.icon > 0) device.icon else R.drawable.ic_device_laptop_32dp,
+                                                title = device.name,
+                                                subtitle = if (device.summaryRes > 0) stringResource(device.summaryRes) else null,
+                                                onClick = { onClick(device.id) }
+                                            )
+                                        }
+                                    }
                                 }
                             }
                         }

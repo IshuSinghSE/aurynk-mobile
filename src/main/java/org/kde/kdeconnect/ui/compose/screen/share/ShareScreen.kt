@@ -6,6 +6,7 @@
 
 package org.kde.kdeconnect.ui.compose.screen.share
 
+import org.kde.kdeconnect.ui.compose.components.GlassCard
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.widthIn
@@ -102,13 +103,17 @@ private fun ShareScreenContent(
                 Headline(sectionTitle, if (devices.isEmpty()) "No computer is reachable." else "Choose a computer.")
                 Spacer(Modifier.height(8.dp))
             }
-            items(items = devices, key = { it.id }) { device ->
-                GlassRow(
-                    icon = if (device.icon > 0) device.icon else R.drawable.ic_device_laptop_32dp,
-                    title = device.name,
-                    subtitle = if (device.isReachable) "Connected" else "Not reachable. Links are sent later",
-                    onClick = { onDeviceClick(device.id) }
-                )
+            if (devices.isNotEmpty()) item {
+                GlassCard {
+                    devices.forEach { device ->
+                        GlassRow(
+                            icon = if (device.icon > 0) device.icon else R.drawable.ic_device_laptop_32dp,
+                            title = device.name,
+                            subtitle = if (device.isReachable) "Connected" else "Not reachable. Links are sent later",
+                            onClick = { onDeviceClick(device.id) }
+                        )
+                    }
+                }
             }
             item { PillButton("Search again", onRefresh) }
         }

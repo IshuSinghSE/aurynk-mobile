@@ -62,6 +62,19 @@ internal class AppDatabase private constructor(context: Context) {
             ourDatabase.execSQL("UPDATE $TABLE_ENABLED SET $KEY_IS_ENABLED=" + if (enabled) "1" else "0")
         }
 
+    /** Whether [option] is blocked for every app, including ones installed later. */
+    fun isBlockedForAll(option: PrivacyOptions): Boolean = prefs.getBoolean(option.name, false)
+
+    /** Turning this off also lifts the per-app blocks, so that nothing stays blocked out of sight. */
+    fun setBlockedForAll(option: PrivacyOptions, isBlocked: Boolean) {
+        prefs.edit { putBoolean(option.name, isBlocked) }
+        if (!isBlocked) {
+            ourHelper.writableDatabase.execSQL(
+                "UPDATE $TABLE_PRIVACY SET $KEY_PRIVACY_OPTIONS = $KEY_PRIVACY_OPTIONS & ${(1 shl option.ordinal).inv()}"
+            )
+        }
+    }
+
     fun isEnabled(packageName: String): Boolean {
         val columns = arrayOf(KEY_IS_ENABLED)
         val ourDatabase = ourHelper.readableDatabase
@@ -143,6 +156,7 @@ internal class AppDatabase private constructor(context: Context) {
      * @return returns true if the option is blocking.
      */
     fun getPrivacy(packageName: String, option: PrivacyOptions): Boolean {
+        if (isBlockedForAll(option)) return true
         // Bit, that we want to change
         val curBit = option.ordinal
         // Current value of privacy options

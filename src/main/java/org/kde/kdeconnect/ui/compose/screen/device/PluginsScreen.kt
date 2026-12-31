@@ -6,6 +6,9 @@
 
 package org.kde.kdeconnect.ui.compose.screen.device
 
+import org.kde.kdeconnect.ui.compose.components.BatteryLevel
+import org.kde.kdeconnect.plugins.battery.DeviceBatteryInfo
+import org.kde.kdeconnect.ui.compose.components.GlassCard
 import org.kde.kdeconnect.ui.compose.components.TopBar
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.runtime.Composable
@@ -23,6 +26,7 @@ import org.kde.kdeconnect_tp.R
 fun PluginsScreen(
     deviceName: String,
     status: String,
+    battery: DeviceBatteryInfo?,
     pluginsWithButtons: List<Plugin.PluginUiButton>,
     pluginsNeedPermissions: List<Plugin>,
     pluginsNeedOptionalPermissions: List<Plugin>,
@@ -37,13 +41,21 @@ fun PluginsScreen(
         top = { TopBar(onBack = onBack, onAdd = onBack, onGear = onGear) },
         hero = {
             Orb(R.drawable.ic_device_laptop_32dp, Aurynk.Green)
-            Headline(deviceName, status)
+            Headline(deviceName, status, battery?.let { { BatteryLevel(it.currentCharge, it.isCharging) } })
         },
     ) {
         if (pluginsWithButtons.isNotEmpty()) {
             SectionTitle("Send")
-            pluginsWithButtons.forEach { button ->
-                GlassRow(button.iconRes, button.name, onClick = { onButtonClick(button) })
+            GlassCard {
+                pluginsWithButtons.forEach { button ->
+                    val (icon, subtitle) = when (button.iconRes) {
+                        R.drawable.share_plugin_action_24dp -> R.drawable.ic_aurynk_file to "Photos, documents, anything"
+                        R.drawable.ic_baseline_content_paste_24 -> R.drawable.ic_aurynk_clipboard to "What you last copied"
+                        R.drawable.ic_aurynk_ping -> R.drawable.ic_aurynk_ping to "Check the connection"
+                        else -> button.iconRes to null
+                    }
+                    GlassRow(icon, button.name, subtitle, onClick = { onButtonClick(button) })
+                }
             }
         }
         if (pluginsNeedPermissions.isNotEmpty() || pluginsNeedOptionalPermissions.isNotEmpty()) {
