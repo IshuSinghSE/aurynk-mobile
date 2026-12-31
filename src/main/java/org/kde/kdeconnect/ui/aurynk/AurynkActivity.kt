@@ -176,7 +176,7 @@ private fun Features(deviceId: String?, onBack: () -> Unit, open: (String) -> Un
         items(PluginFactory.sortPluginList(device.supportedPlugins), key = { it }) { key ->
             val info = PluginFactory.getPluginInfo(key)
             val enabled = remember(changed) { device.isPluginEnabled(key) }
-            SwitchRow(info.displayName, info.description, enabled) {
+            SwitchRow(info.displayName, info.description, enabled, beta = key == "SftpPlugin") {
                 device.setPluginEnabled(key, it)
                 changed++
             }

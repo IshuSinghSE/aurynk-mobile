@@ -175,6 +175,20 @@ fun SectionTitle(text: String) {
         fontSize = 12.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.sp)
 }
 
+/** A row's title, with a small badge while the feature is still being tried out. */
+@Composable
+private fun RowTitle(title: String, beta: Boolean) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(title, Modifier.weight(1f, fill = false), color = Aurynk.Text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+        if (beta) Text(
+            "BETA",
+            Modifier.border(1.dp, Aurynk.SubText.copy(alpha = 0.5f), RoundedCornerShape(6.dp))
+                .padding(horizontal = 6.dp, vertical = 1.dp),
+            color = Aurynk.SubText, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.6.sp,
+        )
+    }
+}
+
 /** A rounded row with an icon, used for computers and for warnings. */
 @Composable
 fun GlassRow(
@@ -182,6 +196,7 @@ fun GlassRow(
     title: String,
     subtitle: String? = null,
     tint: Color? = null,
+    beta: Boolean = false,
     onClick: (() -> Unit)? = null,
 ) {
     val shape = RoundedCornerShape(16.dp)
@@ -200,7 +215,7 @@ fun GlassRow(
     ) {
         Icon(painterResource(icon), contentDescription = null, tint = Aurynk.Text, modifier = Modifier.size(22.dp))
         Column(Modifier.weight(1f)) {
-            Text(title, color = Aurynk.Text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+            RowTitle(title, beta)
             if (subtitle != null) Text(subtitle, color = Aurynk.SubText, fontSize = 13.sp, lineHeight = 18.sp)
         }
     }
@@ -294,7 +309,7 @@ fun TopBar(onBack: (() -> Unit)? = null, title: String = "", onAdd: (() -> Unit)
 
 /** A row with a switch. */
 @Composable
-fun SwitchRow(title: String, subtitle: String?, checked: Boolean, onChange: (Boolean) -> Unit) {
+fun SwitchRow(title: String, subtitle: String?, checked: Boolean, beta: Boolean = false, onChange: (Boolean) -> Unit) {
     Row(
         modifier = Modifier.fillMaxWidth().heightIn(min = 60.dp).clip(RoundedCornerShape(16.dp))
             .background(Aurynk.Fill).clickable { onChange(!checked) }.padding(horizontal = 16.dp, vertical = 10.dp),
@@ -302,7 +317,7 @@ fun SwitchRow(title: String, subtitle: String?, checked: Boolean, onChange: (Boo
         horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         Column(Modifier.weight(1f)) {
-            Text(title, color = Aurynk.Text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+            RowTitle(title, beta)
             if (subtitle != null) Text(subtitle, color = Aurynk.SubText, fontSize = 13.sp, lineHeight = 18.sp)
         }
         Switch(

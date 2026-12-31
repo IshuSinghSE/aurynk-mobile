@@ -49,12 +49,12 @@ fun PluginsScreen(
         if (pluginsNeedPermissions.isNotEmpty() || pluginsNeedOptionalPermissions.isNotEmpty()) {
             SectionTitle("Permissions")
             pluginsNeedPermissions.forEach { plugin ->
-                GlassRow(R.drawable.ic_warning, plugin.displayName, "Tap to allow", Aurynk.Amber) {
+                GlassRow(R.drawable.ic_warning, plugin.displayName, "Tap to allow", Aurynk.Amber, beta = plugin.pluginKey == "SftpPlugin") {
                     actionNeedPermissions(plugin)
                 }
             }
             pluginsNeedOptionalPermissions.forEach { plugin ->
-                GlassRow(R.drawable.ic_warning, plugin.displayName, "Optional, tap for more") {
+                GlassRow(R.drawable.ic_warning, plugin.displayName, "Optional, tap for more", beta = plugin.pluginKey == "SftpPlugin") {
                     actionNeedOptionalPermissions(plugin)
                 }
             }

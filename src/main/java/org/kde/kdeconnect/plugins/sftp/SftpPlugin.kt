@@ -35,7 +35,7 @@ import java.nio.file.Path
 @LoadablePlugin
 class SftpPlugin : Plugin(), OnSharedPreferenceChangeListener {
     override val displayName: String
-        get() = context.resources.getString(R.string.pref_plugin_sftp) + " (Beta)"
+        get() = context.resources.getString(R.string.pref_plugin_sftp)
 
     override val description: String
         get() = context.resources.getString(R.string.pref_plugin_sftp_desc)
