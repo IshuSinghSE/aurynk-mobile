@@ -1,11 +1,14 @@
 package org.kde.kdeconnect.plugins.ping
 
+import android.app.Notification
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import androidx.core.app.NotificationCompat
 import androidx.core.content.getSystemService
+import io.mockk.EqMatcher
+import io.mockk.OfTypeMatcher
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.mockkConstructor
@@ -85,6 +88,20 @@ class PingPluginTest {
             assert(plugin.onPacketReceived(np))
 
             verify(exactly = 1) { notificationManager.notify(not(42), any()) }
+        }
+    }
+
+    @Test
+    fun notificationUsesPingChannel() {
+        executeWithMocks { device, plugin, notificationManager ->
+            val notification = mockk<Notification>()
+            every {
+                constructedWith<NotificationCompat.Builder>(OfTypeMatcher<Context>(Context::class), EqMatcher("ping")).build()
+            } returns notification
+
+            assert(plugin.onPacketReceived(NetworkPacket("kdeconnect.ping")))
+
+            verify(exactly = 1) { notificationManager.notify(42, notification) }
         }
     }
 }

@@ -46,6 +46,11 @@ object NotificationHelper {
         val  highPriorityChannel= NotificationChannelCompat.Builder(Channels.HIGHPRIORITY, NotificationManagerCompat.IMPORTANCE_HIGH)
             .setName(context.getString(R.string.notification_channel_high_priority))
             .build()
+        /* High importance so that a ping pops up on screen */
+        val pingChannel = NotificationChannelCompat.Builder(Channels.PING, NotificationManagerCompat.IMPORTANCE_HIGH)
+            .setName(context.getString(R.string.pref_plugin_ping))
+            .setVibrationEnabled(true)
+            .build()
         /* This notification should be highly visible *only* if the user looks at their phone */
         /* It should not be a distraction. It should be a convenient button to press          */
         val continueWatchingChannel = NotificationChannelCompat.Builder(Channels.CONTINUEWATCHING, NotificationManagerCompat.IMPORTANCE_HIGH)
@@ -58,7 +63,7 @@ object NotificationHelper {
             persistentChannel,
             defaultChannel, mediaChannel, fileTransferDownloadChannel, fileTransferDownloadCompleteChannel, fileTransferUploadChannel,
             fileTransferErrorChannel, receiveNotificationChannel, highPriorityChannel,
-            continueWatchingChannel
+            continueWatchingChannel, pingChannel
         )
 
         val nm = NotificationManagerCompat.from(context)
@@ -96,5 +101,6 @@ object NotificationHelper {
         const val RECEIVENOTIFICATION: String = "receive"
         const val HIGHPRIORITY: String = "highpriority"
         const val CONTINUEWATCHING: String = "continuewatching"
+        const val PING: String = "ping"
     }
 }

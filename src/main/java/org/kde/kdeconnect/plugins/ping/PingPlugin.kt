@@ -64,7 +64,7 @@ class PingPlugin : Plugin() {
 
         val notificationManager = context.getSystemService<NotificationManager>()!!
 
-        val notification = NotificationCompat.Builder(context, NotificationHelper.Channels.DEFAULT)
+        val notification = NotificationCompat.Builder(context, NotificationHelper.Channels.PING)
             .setContentTitle(device.name)
             .setContentText(message)
             .setContentIntent(resultPendingIntent)
@@ -72,6 +72,7 @@ class PingPlugin : Plugin() {
             .setSmallIcon(R.drawable.ic_notification)
             .setAutoCancel(true)
             .setDefaults(Notification.DEFAULT_ALL)
+            .setPriority(NotificationCompat.PRIORITY_HIGH) // Heads-up before Android 8, which has no channels
             .setStyle(NotificationCompat.BigTextStyle().bigText(message))
             .build()
 
