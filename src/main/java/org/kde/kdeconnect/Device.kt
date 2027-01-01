@@ -11,7 +11,6 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.graphics.drawable.Drawable
-import android.os.Build
 import android.os.SystemClock
 import android.util.Log
 import androidx.annotation.AnyThread
@@ -35,6 +34,7 @@ import org.kde.kdeconnect.DeviceStats.countSent
 import org.kde.kdeconnect.PairingHandler.PairingCallback
 import org.kde.kdeconnect.backends.BaseLink
 import org.kde.kdeconnect.backends.BaseLink.PacketReceiver
+import org.kde.kdeconnect.backends.BaseLink.SendResult
 import org.kde.kdeconnect.helpers.DeviceHelper
 import org.kde.kdeconnect.helpers.NotificationHelper
 import org.kde.kdeconnect.helpers.TrustedDevices
@@ -45,6 +45,7 @@ import org.kde.kdeconnect.ui.MainActivity
 import org.kde.kdeconnect_tp.R
 import java.io.IOException
 import java.security.cert.Certificate
+import java.security.cert.CertificateException
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.ConcurrentMap
 import java.util.concurrent.CopyOnWriteArrayList
@@ -118,8 +119,12 @@ class Device private constructor(
     private val pluginsChangedListeners = CopyOnWriteArrayList<PluginsChangedListener>()
 
     private val sendChannel = Channel<NetworkPacketWithCallback>(Channel.UNLIMITED)
-    @Volatile
     private var sendCoroutine : Job? = null
+
+    /**
+     * Hold it to modify [links] or [sendCoroutine], so the coroutine is always running while there are links.
+     */
+    private val connectionLock = Any()
 
     /**
      * Constructor for remembered, already-trusted devices.
@@ -336,43 +341,39 @@ class Device private constructor(
     val isReachable: Boolean
         get() = links.isNotEmpty()
 
+    /**
+     * @throws CertificateException if the link uses a different certificate than this device. The link is not added,
+     * and it's up to the caller to close it.
+     */
+    @Throws(CertificateException::class)
     fun addLink(link: BaseLink) {
-        var unsent = emptyList<NetworkPacketWithCallback>()
-        synchronized(sendChannel) {
+        // The user verifies and trusts a single certificate, so all the links must use that one
+        if (link.deviceInfo.certificate != deviceInfo.certificate) {
+            throw CertificateException("The certificate of the new ${link.name} doesn't match the one of device $deviceId")
+        }
+
+        // FilesHelper.LogOpenFileCount();
+        val wasEmpty: Boolean
+        synchronized(connectionLock) {
             if (sendCoroutine == null) {
-                // Packets that raced with removeLink() could still be in the channel, don't send them now
-                unsent = drainSendChannel()
                 sendCoroutine = CoroutineScope(Dispatchers.IO).launch {
                     for ((np, callback) in sendChannel) {
                         sendPacketBlocking(np, callback)
                     }
                 }
             }
-        }
-        failUnsentPackets(unsent)
 
-        // FilesHelper.LogOpenFileCount();
-        links.add(link)
-
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
-            // sorting CopyOnWriteArrayList is not supported in SDK < 26 (throws UnsupportedOperationException)
-            val copy = links.toMutableList()
-            copy.sortWith { o1, o2 ->
-                o2.linkProvider.priority compareTo o1.linkProvider.priority
-            }
-            links.clear()
-            links.addAll(copy)
-        } else {
-            links.sortWith { o1, o2 ->
-                o2.linkProvider.priority compareTo o1.linkProvider.priority
-            }
+            wasEmpty = links.isEmpty()
+            // Keep the links sorted by priority
+            val index = links.indexOfFirst { it.linkProvider.priority < link.linkProvider.priority }
+            if (index == -1) links.add(link) else links.add(index, link)
         }
 
         link.addPacketReceiver(this)
 
         val hasChanges = updateDeviceInfo(link.deviceInfo)
 
-        if (hasChanges || links.size == 1) {
+        if (hasChanges || wasEmpty) {
             reloadPluginsFromSettings()
         }
 
@@ -384,17 +385,21 @@ class Device private constructor(
         // FilesHelper.LogOpenFileCount();
 
         link.removePacketReceiver(this)
-        links.remove(link)
+        synchronized(connectionLock) { links.remove(link) }
         Log.i(
             "KDE/Device",
             "removeLink: ${link.linkProvider.name} -> $name active links: ${links.size}"
         )
         if (links.isEmpty()) {
             reloadPluginsFromSettings()
-            val unsent = synchronized(sendChannel) {
-                sendCoroutine?.cancel(CancellationException("Device disconnected"))
-                sendCoroutine = null
-                drainSendChannel()
+            val unsent = synchronized(connectionLock) {
+                if (links.isEmpty()) {
+                    sendCoroutine?.cancel(CancellationException("Device disconnected"))
+                    sendCoroutine = null
+                    drainSendChannel()
+                } else {
+                    emptyList() // Another link was added while we were reloading the plugins
+                }
             }
             failUnsentPackets(unsent)
         }
@@ -410,6 +415,7 @@ class Device private constructor(
 
     private fun failUnsentPackets(unsent: List<NetworkPacketWithCallback>) {
         unsent.forEach { (np, callback) ->
+            np.payload?.close()
             callback.onFailure(Exception("Device disconnected, packet ${np.type} not sent"))
         }
     }
@@ -525,11 +531,14 @@ class Device private constructor(
      */
     @AnyThread
     fun sendPacket(np: NetworkPacket, callback: SendPacketStatusCallback) {
-        if (sendCoroutine == null) {
-            callback.onFailure(Exception("Device disconnected, packet ${np.type} not sent"))
-            return
+        val packet = NetworkPacketWithCallback(np, callback)
+        // Lock so removeLink() can't drain the channel between the check and adding the packet
+        val queued = synchronized(connectionLock) {
+            sendCoroutine != null && sendChannel.trySend(packet).isSuccess
         }
-        sendChannel.trySend(NetworkPacketWithCallback(np, callback))
+        if (!queued) {
+            failUnsentPackets(listOf(packet))
+        }
     }
 
     @AnyThread
@@ -544,6 +553,8 @@ class Device private constructor(
 
     /**
      * Send `np` over one of this device's connected [.links].
+     *
+     * The payload, if any, gets closed even if the packet can't be sent.
      *
      * @param np                        the packet to send
      * @param callback                  a callback that can receive realtime updates
@@ -561,28 +572,31 @@ class Device private constructor(
     ): Boolean {
         if (!supportsPacketType(np.type)) {
             Log.e("KDE/sendPacket", "Tried to send an unsupported packet type ${np.type} to: ${deviceInfo.name}")
+            np.payload?.close()
             return false
         }
 
-        val success = links.any { link ->
-            try {
+        var result = SendResult.NOT_SENT
+        for (link in links) {
+            result = try {
                 link.sendPacket(np, callback, sendPayloadFromSameThread)
             } catch (e: IOException) {
                 Log.w("KDE/sendPacket", "Failed to send packet", e)
-                false
-            }.also { sent ->
-                countSent(deviceId, np.type, sent)
+                SendResult.NOT_SENT
             }
+            countSent(deviceId, np.type, result == SendResult.SENT)
+            if (result != SendResult.NOT_SENT) break
         }
 
-        if (!success) {
+        if (result == SendResult.NOT_SENT) {
+            np.payload?.close()
             Log.e(
                 "KDE/sendPacket",
                 "No device link (of ${links.size} available) could send the packet. Packet ${np.type} to ${deviceInfo.name} lost!"
             )
         }
 
-        return success
+        return result == SendResult.SENT
     }
 
     //

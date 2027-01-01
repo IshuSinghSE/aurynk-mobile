@@ -53,13 +53,25 @@ class BluetoothLinkProvider(private val context: Context) : BaseLinkProvider() {
     private fun addLink(link: BluetoothLink) {
         val deviceId = link.deviceId
         Log.i("BluetoothLinkProvider", "addLink to $deviceId")
-        val oldLink = visibleDevices[deviceId]
-        if (oldLink == link) {
-            Log.e("BluetoothLinkProvider", "oldLink == link. This should not happen!")
-            return
+        val oldLink: BluetoothLink?
+        synchronized(visibleDevices) {
+            oldLink = visibleDevices[deviceId]
+            if (oldLink == link) {
+                Log.e("BluetoothLinkProvider", "oldLink == link. This should not happen!")
+                return
+            }
+            if (oldLink != null && oldLink.deviceInfo.certificate != link.deviceInfo.certificate) {
+                throw CertificateException("The certificate of the new link doesn't match the one of the existing link to $deviceId")
+            }
+            visibleDevices.put(deviceId, link)
         }
-        synchronized(visibleDevices) { visibleDevices.put(deviceId, link) }
-        onConnectionReceived(link)
+        try {
+            onConnectionReceived(link)
+        } catch (e: CertificateException) {
+            // Forget about the link, since it wasn't added to the device. The caller will close the connection
+            synchronized(visibleDevices) { visibleDevices.remove(deviceId, link) }
+            throw e
+        }
         link.startListening()
         if (oldLink != null) {
             Log.i("BluetoothLinkProvider", "Removing old connection to same device")
@@ -492,7 +504,8 @@ class BluetoothLinkProvider(private val context: Context) : BaseLinkProvider() {
                         try {
                             addLink(link)
                         } catch (e: CertificateException) {
-                            e.printStackTrace()
+                            Log.e("BTLinkProvider/Client", "Link rejected, closing it", e)
+                            rejectConnection(device, socket, connection)
                         }
                     }
 
