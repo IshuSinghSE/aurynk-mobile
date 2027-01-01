@@ -12,5 +12,4 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     android:minHeight="80dp"
     android:initialLayout="@layout/widget_remotecommandplugin"
     android:resizeMode="horizontal|vertical"
-    android:previewImage="@drawable/remotecommand_widget_preview"
     />
