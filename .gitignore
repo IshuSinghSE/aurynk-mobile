@@ -23,3 +23,5 @@ keystore.properties
 GPUCache/
 /release/
 /.kotlin/
+# macOS
+.DS_Store
