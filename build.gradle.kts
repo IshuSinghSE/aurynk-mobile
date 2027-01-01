@@ -41,9 +41,9 @@ android {
     compileSdk = 37
     defaultConfig {
         applicationId = "com.devindeed.aurynk.companion"
-        minSdk = 23 // https://apilevels.com/
+        minSdk = 24 // https://apilevels.com/
         targetSdk = 37
-        versionCode = 1
+        versionCode = 3
         versionName = "1.0.0"
         proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
     }
@@ -274,6 +274,19 @@ androidComponents {
         }
         tasks.matching { it.name == "assemble$capitalized" || it.name == "bundle$capitalized" }
             .configureEach { finalizedBy(copyExtras) }
+
+        // Our only native library (androidx.graphics.path) comes already stripped, so AGP finds no symbol table to put
+        // in the bundle and Play warns about missing debug symbols. Bundle the library itself as its symbol file: its
+        // exported function names are the only symbols there are.
+        val nativeLibs = layout.buildDirectory.dir("intermediates/merged_native_libs/$variantName/merge${capitalized}NativeLibs/out/lib")
+        tasks.matching { it.name == "extract${capitalized}NativeSymbolTables" }.configureEach {
+            doLast {
+                val libDir = nativeLibs.get().asFile
+                libDir.walk().filter { it.extension == "so" }.forEach {
+                    it.copyTo(File(outputs.files.first { out -> out.isDirectory }, "${it.relativeTo(libDir)}.sym"), overwrite = true)
+                }
+            }
+        }
     }
 }
 

@@ -166,7 +166,7 @@ class FindMyPhonePlugin : Plugin() {
         val notification = NotificationCompat.Builder(context, NotificationHelper.Channels.HIGHPRIORITY)
             .setSmallIcon(R.drawable.ic_notification)
             .setOngoing(true)
-            .setFullScreenIntent(pendingIntent, true)
+            .setContentIntent(pendingIntent)
             .setDeleteIntent(pendingIntent)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setAutoCancel(true)
