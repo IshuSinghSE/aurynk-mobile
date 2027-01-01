@@ -1,0 +1,39 @@
+Aurynk connects your Android phone to your Mac over your own Wi-Fi network. See phone notifications on your computer, send files and links both ways, and share your clipboard, without cables or an account.
+
+You need the Aurynk app for Mac on the same network. The phone app does nothing on its own.
+
+WHAT YOU CAN DO
+
+• Notifications: read them on your Mac, reply where the app supports it, and dismiss them on both devices.
+• Files and links: send photos, documents and web pages from your phone to your Mac, and from your Mac to your phone.
+• Clipboard: copy on one device and paste on the other.
+• Media controls: play, pause and skip what is playing on your phone from your Mac.
+• Phone files in Finder (Beta): browse, add and organise your phone's files from your Mac. This is off until you turn it on.
+• Find my phone: make your phone ring from your Mac.
+• Battery: see your phone's charge on your computer.
+• Ping: check that the two devices can reach each other.
+
+YOU STAY IN CONTROL
+
+• A computer has to be paired and approved before it can do anything.
+• Turn each feature on or off.
+• Choose which apps send notifications, and hide message contents or images.
+• Limit discovery to Wi-Fi networks you trust.
+
+PRIVATE BY DESIGN
+
+Your data travels directly between your phone and your computer over an encrypted connection. There are no accounts, no ads and no analytics.
+
+PERMISSIONS
+
+Android asks before granting each sensitive permission.
+• Notification access: to send your notifications to your Mac and control media.
+• All files access: to receive and share files, and to let a computer you allow browse them.
+• Installed apps: so you can choose which apps send notifications.
+• Location: only for Trusted networks, because Android requires it to read the Wi-Fi network name.
+• Camera: only to flash the torch while your phone rings.
+
+OPEN SOURCE
+
+The Aurynk phone app is built on KDE Connect and is free software under the GPL. Source code: https://github.com/IshuSinghSE/aurynk-mobile
+Aurynk is not affiliated with or endorsed by KDE or Google.

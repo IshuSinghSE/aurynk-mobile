@@ -1,37 +1,86 @@
-# KDE Connect - Android app
+<div align="center">
 
-KDE Connect is a multi-platform app that allows your devices to communicate (eg: your phone and your computer).
+<img src="store/play/icon-512.png" width="112" alt="Aurynk icon">
 
-## (Some) Features
-- **Shared clipboard**: copy and paste between your phone and your computer (or any other device).
-- **Notification sync**: Read and reply to your Android notifications from the desktop.
-- **Share files and URLs** instantly from one device to another.
-- **Multimedia remote control**: Use your phone as a remote for Linux media players.
-- **Virtual touchpad**: Use your phone screen as your computer's touchpad and keyboard.
+# Aurynk for Android
 
-All this without wires, over the already existing Wi-Fi network, and using TLS encryption.
+**Your Android phone, connected to your Mac.**
 
-## About this app
+Notifications, files, clipboard and more, over your own Wi‑Fi. No account, no cable.
 
-This is a native Android port of the KDE Connect Qt app. You will find a more complete readme about KDE Connect [here](https://invent.kde.org/network/kdeconnect-kde/).
+![Android 6.0+](https://img.shields.io/badge/Android-6.0%2B-3DDC84?logo=android&logoColor=white)
+![Kotlin and Compose](https://img.shields.io/badge/Kotlin-Jetpack%20Compose-7F52FF?logo=kotlin&logoColor=white)
+![Licence: GPL](https://img.shields.io/badge/licence-GPL--2.0%20%7C%203.0-blue)
 
-## How to install this app
+<br>
 
-You can install this app from the [Play Store](https://play.google.com/store/apps/details?id=org.kde.kdeconnect_tp) as well as [F-Droid](https://f-droid.org/repository/browse/?fdid=org.kde.kdeconnect_tp). Note you will also need to install the [desktop app](https://invent.kde.org/network/kdeconnect-kde) for it to work.
+<img src="store/play/phone-screenshots/01-home.png" width="24%" alt="Connected to a Mac">
+<img src="store/play/phone-screenshots/02-features.png" width="24%" alt="Feature switches">
+<img src="store/play/phone-screenshots/03-discover.png" width="24%" alt="Finding a computer">
+<img src="store/play/phone-screenshots/04-pairing.png" width="24%" alt="Pairing">
+
+</div>
+
+## Features
+
+| | Feature | What it does |
+|---|---|---|
+| 🔔 | **Notifications** | Read, reply to and dismiss phone notifications on your Mac |
+| 📁 | **Files and links** | Send them from phone to Mac and back |
+| 📋 | **Clipboard** | Copy on one device, paste on the other |
+| 🎵 | **Media controls** | Control what is playing on your phone from your Mac |
+| 🗂️ | **Phone files** *(Beta)* | Browse and manage phone files in Finder. Off by default |
+| 🔊 | **Find my phone** | Ring your phone from your Mac |
+| 🔋 | **Battery** | See your phone's charge on your computer |
+| 📡 | **Ping** | Check the two devices can reach each other |
+
+## Getting started
+
+1. Install Aurynk on your Mac and on your phone.
+2. Put both on the same Wi‑Fi network.
+3. Open both apps, choose your computer on the phone, and request pairing.
+4. Check that the code matches, then accept.
+
+If the computer does not appear, use **Settings › Add by IP address**.
+
+## Privacy
+
+Your data goes directly between your phone and your computer, over an encrypted connection. The app has no accounts, ads or analytics. A computer can do nothing until you pair it, and you can switch off any feature.
+
+## Build
+
+You need JDK 17 and the Android SDK.
+
+```bash
+./gradlew testDebugUnitTest   # unit tests
+./gradlew assembleDebug       # debug APK
+./gradlew assembleFast        # optimised APK, signed with the debug key
+```
+
+The release bundle is signed with a key kept **outside this repository**. Point the build at a properties file holding `storeFile`, `storePassword`, `keyAlias` and `keyPassword`:
+
+```bash
+./gradlew bundleRelease -Paurynk.signing=/path/to/key.properties
+```
+
+Without it, the release build is left unsigned. Never commit keys or passwords here.
+
+The store listing and its images are in [`store/play`](store/play).
 
 ## Contributing
 
-A lot of useful information, including how to get started working on KDE Connect and how to connect with the current developers, is on our [KDE Community Wiki page](https://community.kde.org/KDEConnect)
+This is a fork of [KDE Connect for Android](https://invent.kde.org/network/kdeconnect-android). To make KDE's updates easy to merge:
 
-For bug reporting, please use [KDE's Bugzilla](https://bugs.kde.org). Please do not use the issue tracker in GitLab since we want to keep everything in one place.
+- Keep changes small, and in new files where possible.
+- Merge from upstream; do not rebase or force-push.
+- Keep KDE's licence files and copyright notices.
 
-To contribute patches, use [KDE Connect's Gitlab](https://invent.kde.org/network/kdeconnect-android/).
-On Gitlab (as well as on our [old Phabricator](https://phabricator.kde.org/tag/kde_connect/)) you can find a task list with stuff to do and links to other relevant resources.
-It is a good idea to also subscribe to the [KDE Connect mailing list](https://mail.kde.org/mailman/listinfo/kdeconnect).
+Aurynk ships only some KDE Connect features; see `shippedPlugins` in [`PluginFactory.kt`](src/main/java/org/kde/kdeconnect/plugins/PluginFactory.kt).
 
-Please know that all translations for all KDE apps are handled by the [localization team](https://l10n.kde.org/). If you would like to submit a translation, that should be done by working with the proper team for that language.
+## Credits and licence
 
-## License
-[GNU GPL v2](https://www.gnu.org/licenses/gpl-2.0.html) and [GNU GPL v3](https://www.gnu.org/licenses/gpl-3.0.html)
+Built on [KDE Connect](https://kdeconnect.kde.org/) by the KDE community. Icons by [Lucide](https://lucide.dev/) (ISC).
 
-If you are reading this from GitHub, you should know that this is just a mirror of the [KDE Project repo](https://invent.kde.org/network/kdeconnect-android/).
+Licensed under the [GNU GPL v2](https://www.gnu.org/licenses/old-licenses/gpl-2.0.html) or [v3](https://www.gnu.org/licenses/gpl-3.0.html); see [`COPYING`](COPYING) and [`LICENSES`](LICENSES).
+
+Aurynk is not affiliated with or endorsed by KDE or Google.

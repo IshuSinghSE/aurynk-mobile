@@ -9,8 +9,16 @@ local.properties
 /target/
 /classes/
 *.iml
+# Signing keys and their passwords must never be committed: this repository is public.
 *.keystore
 !debug.keystore
+*.jks
+*.p12
+key.properties
+keystore.properties
+# Built packages
+*.apk
+*.aab
 .directory
 GPUCache/
 /release/
