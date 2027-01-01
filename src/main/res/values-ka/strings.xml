@@ -291,19 +291,12 @@
     <item>Black</item>
   </string-array>
   <string name="report_bug">შეცდომის ანგარიში</string>
-  <string name="donate">შემოწირულობა</string>
   <string name="source_code">საწყისი კოდი</string>
   <string name="licenses">ლიცენზიები</string>
   <string name="website">ვებსაიტი</string>
   <string name="about">შესახებ</string>
-  <string name="authors">ავტორები</string>
   <string name="thanks_to">&amp;მადლობა</string>
-  <string name="easter_egg">სააღდგომო კვერცხი</string>
   <string name="version">ვერისა %s</string>
-  <string name="about_kde">KDE-ს შესახებ</string>
-  <string name="kde_be_free">KDE - იყავი თავისუფალი!</string>
-  <string name="kde">KDE</string>
-  <string name="konqi">Konqi</string>
   <string name="click_here_to_type">ასაკრეფად აქ დაატყაპუნეთ</string>
   <string name="clear_compose">გაწმენდა</string>
   <string name="send_compose">გაგზავნა</string>

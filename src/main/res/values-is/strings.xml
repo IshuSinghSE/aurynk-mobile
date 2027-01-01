@@ -188,7 +188,6 @@
     <item>2 mínútur</item>
   </string-array>
   <string name="mpris_notification_settings_title">Birta tilkynningar fyrir margmiðlunarstýringar</string>
-  <string name="mpris_notification_settings_summary">Gerir kleift að stýra margmiðlunarspilurunum þínum án þess að opna KDE-tengingar</string>
   <string name="share_to">Deila með…</string>
   <string name="unreachable_device_dynamic_shortcut">%s (✕)</string>
   <string name="protocol_version">Útgáfa samskiptamáta:</string>
@@ -237,7 +236,6 @@
   <string name="block_notification_contents">Loka á efni í tilkynningum</string>
   <string name="block_notification_images">Loka á myndir í tilkynningum</string>
   <string name="pairing_title">Aurynk tæki</string>
-  <string name="pairing_description">Önnur tæki sem keyra KDE-tengingar á sama netkerfi ættu að birtast hér.</string>
   <string name="device_rename_title">Endurnefna tæki</string>
   <string name="device_rename_confirm">Endurnefna</string>
   <string name="refresh">Endurlesa</string>
@@ -359,19 +357,12 @@
     <item>Black</item>
   </string-array>
   <string name="report_bug">Tilkynna galla</string>
-  <string name="donate">Styrkja</string>
   <string name="source_code">Grunnkóði</string>
   <string name="licenses">Notkunarleyfi</string>
   <string name="website">Vefsvæði</string>
   <string name="about">Um hugbúnaðinn</string>
-  <string name="authors">Höfundar</string>
   <string name="thanks_to">Þakkir fá</string>
-  <string name="easter_egg">Páskaegg</string>
   <string name="version">Útgáfa %s</string>
-  <string name="about_kde">Um KDE</string>
-  <string name="kde_be_free">KDE - Vertu frjáls!</string>
-  <string name="kde">KDE</string>
-  <string name="konqi">Konqi</string>
   <string name="click_here_to_type">Ýttu hér til að skrifa</string>
   <string name="clear_compose">Hreinsa</string>
   <string name="send_compose">Senda</string>
@@ -389,7 +380,6 @@
   <string name="maxim_leshchenko_task">Endurbætur á viðmóti og þessi síða</string>
   <string name="holger_kaelberer_task">Viðbót fyrir fjartengt lyklaborð og lagfæringar á villum</string>
   <string name="shellwen_chen_task">Bætt öryggi SFTP, betra viðhald verkefnisins, villuleiðréttingar og almennar endurbætur</string>
-  <string name="everyone_else">Allir aðrir sem hafa lagt af mörkum til KDE Connect í gegnum árin</string>
   <string name="send_clipboard">Senda klippispjald</string>
   <string name="tap_to_execute">Pikkaðu til að keyra</string>
   <string name="plugin_stats">Tölfræði forritsviðbótar</string>
