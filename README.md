@@ -8,7 +8,7 @@
 
 Notifications, files, clipboard and more, over your own Wi‑Fi. No account, no cable.
 
-![Android 6.0+](https://img.shields.io/badge/Android-6.0%2B-3DDC84?logo=android&logoColor=white)
+![Android 7.0+](https://img.shields.io/badge/Android-7.0%2B-3DDC84?logo=android&logoColor=white)
 ![Kotlin and Compose](https://img.shields.io/badge/Kotlin-Jetpack%20Compose-7F52FF?logo=kotlin&logoColor=white)
 ![Licence: GPL](https://img.shields.io/badge/licence-GPL--2.0%20%7C%203.0-blue)
 
