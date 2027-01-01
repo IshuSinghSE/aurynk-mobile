@@ -11,6 +11,7 @@ import org.objectweb.asm.ClassVisitor
 import org.objectweb.asm.MethodVisitor
 import org.objectweb.asm.Opcodes.CHECKCAST
 import org.objectweb.asm.Opcodes.INVOKESTATIC
+import java.util.Properties
 
 buildscript {
     dependencies {
@@ -42,8 +43,8 @@ android {
         applicationId = "com.devindeed.aurynk.companion"
         minSdk = 23 // https://apilevels.com/
         targetSdk = 37
-        versionCode = 13708
-        versionName = "1.37.8"
+        versionCode = 1
+        versionName = "1.0.0"
         proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
     }
     buildFeatures {
@@ -80,6 +81,18 @@ android {
             keyAlias = "androiddebugkey"
             keyPassword = "android"
         }
+        // The release key is kept outside this public repository. Pass
+        // -Paurynk.signing=/path/to/key.properties; storeFile is relative to that file.
+        providers.gradleProperty("aurynk.signing").orNull?.let { path ->
+            val properties = file(path)
+            val key = Properties().apply { properties.inputStream().use(::load) }
+            create("release") {
+                storeFile = properties.resolveSibling(key.getProperty("storeFile"))
+                storePassword = key.getProperty("storePassword")
+                keyAlias = key.getProperty("keyAlias")
+                keyPassword = key.getProperty("keyPassword")
+            }
+        }
     }
     buildTypes {
         getByName("debug") {
@@ -92,6 +105,8 @@ android {
         getByName("release") {
             isMinifyEnabled = true
             isShrinkResources = true
+            // Without the key the release build is left unsigned.
+            signingConfig = signingConfigs.findByName("release")
         }
         // Optimised like a release, but signed and named like debug, so it installs over the debug build.
         create("fast") {

@@ -1,0 +1,1 @@
+First release. Connect your phone to your Mac over Wi-Fi: notifications, files, links, clipboard, media controls, phone files (Beta), ping and find my phone.
