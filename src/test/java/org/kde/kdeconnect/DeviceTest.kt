@@ -20,6 +20,7 @@ import org.junit.Assert
 import org.junit.Before
 import org.junit.Test
 import org.kde.kdeconnect.PairingHandler.PairingCallback
+import org.kde.kdeconnect.backends.bluetooth.BluetoothLink
 import org.kde.kdeconnect.backends.lan.LanLink
 import org.kde.kdeconnect.backends.lan.LanLinkProvider
 import org.kde.kdeconnect.helpers.DeviceHelper
@@ -174,6 +175,47 @@ class DeviceTest {
         Assert.assertEquals(device.name, "Test Device")
         Assert.assertTrue(device.isPaired)
         Assert.assertNotNull(device.deviceInfo.certificate)
+    }
+
+    @Test
+    fun canSendAfterReconnectingDuringRemoval() {
+        val device = Device(context, "testDevice")
+        val (oldLink, newLink) = List(2) {
+            mockk<LanLink>(relaxed = true).also { every { it.deviceInfo } returns device.deviceInfo }
+        }
+        device.addLink(oldLink)
+
+        // Reconnect while removeLink() is reloading the plugins
+        var reconnected = false
+        device.addPluginsChangedListener {
+            if (!reconnected) {
+                reconnected = true
+                device.addLink(newLink)
+            }
+        }
+        device.removeLink(oldLink)
+
+        Assert.assertTrue(device.isReachable)
+        device.sendPacket(NetworkPacket(NetworkPacket.PACKET_TYPE_PAIR))
+        verify(timeout = 5000) { newLink.sendPacket(any(), any(), any()) }
+    }
+
+    @Test
+    fun linkWithDifferentCertificateIsRejected() {
+        val device = Device(context, "testDevice")
+        val lanLink = mockk<LanLink>(relaxed = true) { every { deviceInfo } returns device.deviceInfo }
+        device.addLink(lanLink)
+
+        val otherInfo = device.deviceInfo.copy(certificate = mockk(), name = "Impostor")
+        val bluetoothLink = mockk<BluetoothLink>(relaxed = true) { every { deviceInfo } returns otherInfo }
+        Assert.assertThrows(CertificateException::class.java) { device.addLink(bluetoothLink) }
+
+        verify(exactly = 0) { bluetoothLink.addPacketReceiver(any()) }
+        Assert.assertEquals("Test Device", device.name)
+
+        // The rejected link must not be in use once the good one is gone
+        device.removeLink(lanLink)
+        Assert.assertFalse(device.isReachable)
     }
 
     @Test

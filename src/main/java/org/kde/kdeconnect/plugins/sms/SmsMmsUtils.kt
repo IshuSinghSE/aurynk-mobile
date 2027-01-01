@@ -15,6 +15,7 @@ import android.content.Intent
 import android.content.SharedPreferences
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.media.ThumbnailUtils
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -48,12 +49,10 @@ import org.kde.kdeconnect.helpers.SMSHelper
 import org.kde.kdeconnect.helpers.TelephonyHelper
 import org.kde.kdeconnect.helpers.TelephonyHelper.LocalPhoneNumber
 import org.kde.kdeconnect_tp.R
-import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
-import java.io.InputStream
 import java.util.Random
 import kotlin.concurrent.thread
 import kotlin.math.abs
@@ -421,69 +420,69 @@ object SmsMmsUtils {
     }
 
     /**
-     * Reads the image files attached with an MMS from MMS database
+     * Creates a thumbnail of an image attached to an MMS, without decoding the image at full resolution
      * @param context Context in which the method is called
      * @param id part ID of the image file attached with an MMS message
-     * @return Returns the image as a bitmap
+     * @param width Width of the thumbnail
+     * @param height Height of the thumbnail
+     * @return Returns the thumbnail, cropped to the given size, or null if the image can't be read
      */
-    fun getMmsImage(context: Context, id: Long): Bitmap? {
+    fun getMmsImageThumbnail(context: Context, id: Long, width: Int, height: Int): Bitmap? {
         val partURI = ContentUris.withAppendedId(SMSHelper.mMSPartUri, id)
-        var bitmap: Bitmap? = null
 
         try {
+            // Read only the size of the image first
+            val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
             context.contentResolver.openInputStream(partURI).use { inputStream ->
-                bitmap = BitmapFactory.decodeStream(inputStream)
+                BitmapFactory.decodeStream(inputStream, null, options)
             }
+            if (options.outWidth <= 0 || options.outHeight <= 0) {
+                return null
+            }
+
+            options.inJustDecodeBounds = false
+            options.inSampleSize = calculateSampleSize(options.outWidth, options.outHeight, width, height)
+            val image = context.contentResolver.openInputStream(partURI).use { inputStream ->
+                BitmapFactory.decodeStream(inputStream, null, options)
+            } ?: return null
+            return ThumbnailUtils.extractThumbnail(image, width, height, ThumbnailUtils.OPTIONS_RECYCLE_INPUT)
         } catch (e: IOException) {
             Log.e("SmsMmsUtils", "Exception", e)
+            return null
         }
-
-        return bitmap
     }
 
     /**
-     * This method loads the byteArray of attachment file stored in the MMS database
-     * @param context Context in which the method is called
-     * @param id part ID of the particular multimedia attachment file of MMS
-     * @return returns the byteArray of the attachment
+     * Returns the largest power of two that the image can be divided by while still covering minWidth x minHeight
      */
-    fun loadAttachment(context: Context, id: Long): ByteArray {
-        val partURI = ContentUris.withAppendedId(SMSHelper.mMSPartUri, id)
-        var byteArray = ByteArray(0)
-
-        // Open inputStream from the specified URI
-        try {
-            context.contentResolver.openInputStream(partURI).use { inputStream ->
-                // Try read from the InputStream
-                if (inputStream != null) {
-                    byteArray = inputStream.readBytes()
-                }
-            }
-        } catch (e: IOException) {
-            e.printStackTrace()
+    internal fun calculateSampleSize(width: Int, height: Int, minWidth: Int, minHeight: Int): Int {
+        var sampleSize = 1
+        while (width / (sampleSize * 2) >= minWidth && height / (sampleSize * 2) >= minHeight) {
+            sampleSize *= 2
         }
-
-        return byteArray
+        return sampleSize
     }
 
     /**
      * Create a SMS attachment packet using the partID of the file requested by the device
+     *
+     * The payload reads the attachment from the MMS database as it is sent, so the packet has to be sent or its payload closed.
      */
     fun partIdToMessageAttachmentPacket(context: Context, partID: Long, filename: String, type: String): NetworkPacket? {
-        val attachment = loadAttachment(context, partID)
-        val size = attachment.size.toLong()
-        if (size == 0L) {
-            Log.e("SmsMmsUtils", "Loaded attachment is empty.")
-        }
-
+        val partURI = ContentUris.withAppendedId(SMSHelper.mMSPartUri, partID)
         try {
-            val inputStream: InputStream = ByteArrayInputStream(attachment)
+            val fileDescriptor = context.contentResolver.openAssetFileDescriptor(partURI, "r") ?: return null
+            val size = fileDescriptor.length // -1 if unknown, which is also what Payload expects
+            if (size == 0L) {
+                Log.e("SmsMmsUtils", "Attachment is empty.")
+            }
 
             val np = NetworkPacket(type)
             np["filename"] = filename
-            np.payload = NetworkPacket.Payload(inputStream, size)
+            np.payload = NetworkPacket.Payload(fileDescriptor.createInputStream(), size)
             return np
         } catch (e: Exception) {
+            Log.e("SmsMmsUtils", "Could not open attachment $partID", e)
             return null
         }
     }
