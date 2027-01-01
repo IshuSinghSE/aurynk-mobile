@@ -20,6 +20,7 @@ object PluginFactory {
         "BatteryPlugin", "ClipboardPlugin", "SharePlugin", "NotificationsPlugin",
         "PingPlugin", "FindMyPhonePlugin", "MprisReceiverPlugin",
         "SftpPlugin",
+        "WirelessDebuggingPlugin",
     )
 
     fun initPluginInfo(context: Context) {

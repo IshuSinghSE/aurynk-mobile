@@ -6,16 +6,19 @@
 
 package org.kde.kdeconnect.ui.compose.screen.licenses
 
+import android.content.Intent
+import android.net.Uri
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.MaterialTheme
+import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -28,92 +31,100 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.flow.MutableSharedFlow
-import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.withContext
-import org.kde.kdeconnect.ui.compose.KdeTheme
-import org.kde.kdeconnect.ui.compose.components.KdeThemePreviews
+import org.kde.kdeconnect.ui.compose.components.Aurynk
+import org.kde.kdeconnect.ui.compose.components.GlassCard
+import org.kde.kdeconnect.ui.compose.components.GlassRow
+import org.kde.kdeconnect.ui.compose.components.Headline
+import org.kde.kdeconnect.ui.compose.components.PillButton
+import org.kde.kdeconnect.ui.compose.components.SectionTitle
+import org.kde.kdeconnect.ui.compose.components.TopBar
+import org.kde.kdeconnect.ui.compose.components.aurynkBackground
+import org.kde.kdeconnect.ui.compose.screen.device.AurynkSheet
 import org.kde.kdeconnect_tp.R
 
-@Composable
-fun LicensesScreen(
-    eventFlow: SharedFlow<LicensesEvent>,
-    contentPadding: PaddingValues = PaddingValues(0.dp)
-) {
-    val resources = LocalResources.current
-    var licenseChunks by remember { mutableStateOf<List<String>>(emptyList()) }
+private class Library(val group: String, val name: String, val license: String, val notice: String)
 
-    val listState = rememberLazyListState()
+private class Notices(val gpl: String, val libraries: List<Library>)
 
-    LaunchedEffect(resources) {
-        withContext(Dispatchers.IO) {
-            val chunks = resources
-                .openRawResource(R.raw.license)
-                .bufferedReader()
-                .use { it.readText() }
-                .split("-".repeat(80))
-                .filter { it.isNotBlank() }
-            licenseChunks = chunks
-        }
+/** A licence, ready to read: its title and its text. */
+private class Reading(val title: String, val text: String, val source: Boolean = false)
+
+/** The bundled file is the app's own licence followed by a generated report of the libraries. */
+private fun parse(file: String): Notices {
+    val gpl = file.substringBefore("Dependency License Report")
+    val heading = Regex("""^\d+\. Group: (\S+)\s+Name: (\S+)\s+Version: (\S+)""")
+    val license = Regex("""^(?:POM|Manifest) License: (.+?)(?: - \S+)?$""", RegexOption.MULTILINE)
+    val libraries = file.substring(gpl.length).split("-".repeat(80)).mapNotNull { part ->
+        // The first part also carries the report's title
+        val entry = part.substring(Regex("""\d+\. Group: """).find(part)?.range?.first ?: return@mapNotNull null).trim()
+        val (group, name) = heading.find(entry)?.destructured ?: return@mapNotNull null
+        Library(group, name, license.find(entry)?.groupValues?.get(1)?.trim() ?: "See notice", entry)
     }
-
-    LaunchedEffect(Unit) {
-        eventFlow.collect { event ->
-            when (event) {
-                is LicensesEvent.ScrollToTop -> listState.animateScrollToItem(0)
-                is LicensesEvent.ScrollToBottom -> {
-                    if (licenseChunks.isNotEmpty()) {
-                        listState.animateScrollToItem(licenseChunks.size - 1)
-                    }
-                }
-            }
-        }
-    }
-
-    if (licenseChunks.isEmpty()) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(contentPadding),
-            contentAlignment = Alignment.Center
-        ) {
-            CircularProgressIndicator()
-        }
-        return
-    }
-
-
-    LazyColumn(
-        state = listState,
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(
-            start = 16.dp,
-            end = 16.dp,
-            top = contentPadding.calculateTopPadding() + 16.dp,
-            bottom = contentPadding.calculateBottomPadding() + 16.dp
-        )
-    ) {
-        itemsIndexed(
-            items = licenseChunks,
-            key = { index, _ -> index }
-        ) { index, chunk ->
-            Text(
-                text = chunk.trim(),
-                color = MaterialTheme.colorScheme.onBackground,
-            )
-
-            if (index < licenseChunks.size - 1) {
-                HorizontalDivider(Modifier.padding(vertical = 8.dp))
-            }
-        }
-    }
+    return Notices(unwrap(gpl), libraries)
 }
 
-@KdeThemePreviews
+/** Joins the lines of each paragraph, which were broken for a much wider screen. */
+private fun unwrap(text: String) = text.split(Regex("""\n\s*\n"""))
+    .joinToString("\n\n") { paragraph -> paragraph.lines().joinToString(" ") { it.trim() }.trim() }
+    .trim()
+
 @Composable
-private fun LicensesScreenPreview() {
-    KdeTheme(context = LocalContext.current) {
-        LicensesScreen(eventFlow = remember { MutableSharedFlow() })
+fun LicensesScreen(onBack: () -> Unit) {
+    val context = LocalContext.current
+    val resources = LocalResources.current
+    var notices by remember { mutableStateOf<Notices?>(null) }
+    var reading by remember { mutableStateOf<Reading?>(null) }
+
+    LaunchedEffect(resources) {
+        notices = withContext(Dispatchers.IO) {
+            parse(resources.openRawResource(R.raw.license).bufferedReader().use { it.readText() })
+        }
+    }
+
+    reading?.let {
+        AurynkSheet({ reading = null }) {
+            Headline(it.title, "")
+            // The GPL requires that the app's source can be had from here
+            if (it.source) PillButton("Get the source code", {
+                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/IshuSinghSE/aurynk-mobile")))
+            })
+            Text(it.text, color = Aurynk.SubText, fontSize = 13.sp, lineHeight = 19.sp)
+        }
+    }
+
+    Box(Modifier.fillMaxSize().aurynkBackground(Aurynk.Blue).safeDrawingPadding(), contentAlignment = Alignment.TopCenter) {
+        Column(Modifier.widthIn(max = 600.dp).fillMaxSize().padding(horizontal = 20.dp)) {
+            LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                item {
+                    Spacer(Modifier.height(16.dp))
+                    TopBar(onBack = onBack, title = "Licences")
+                    Spacer(Modifier.height(8.dp))
+                }
+                item {
+                    GlassCard {
+                        GlassRow(R.drawable.ic_aurynk_network, "Website", "aurynk.vercel.app") {
+                            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://aurynk.vercel.app")))
+                        }
+                        GlassRow(R.drawable.ic_aurynk_about, "GNU General Public License", "Aurynk is built on KDE Connect") {
+                            notices?.let { reading = Reading("GNU GPL", it.gpl, source = true) }
+                        }
+                        GlassRow(R.drawable.ic_aurynk_features, "Lucide icons", "ISC licence")
+                    }
+                }
+                val libraries = notices?.libraries.orEmpty()
+                if (libraries.isNotEmpty()) item { SectionTitle("Libraries · ${libraries.size}") }
+                items(libraries, key = { "${it.group}:${it.name}" }) { library ->
+                    GlassCard {
+                        GlassRow(R.drawable.ic_aurynk_file, library.name, library.license) {
+                            reading = Reading(library.name, library.notice)
+                        }
+                    }
+                }
+                item { Spacer(Modifier.height(16.dp)) }
+            }
+        }
     }
 }

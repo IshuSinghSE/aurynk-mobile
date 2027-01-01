@@ -33,12 +33,14 @@ import org.kde.kdeconnect.backends.BaseLinkProvider.ConnectionReceiver
 import org.kde.kdeconnect.backends.bluetooth.BluetoothLinkProvider
 import org.kde.kdeconnect.backends.lan.LanLinkProvider
 import org.kde.kdeconnect.helpers.NotificationHelper
+import org.kde.kdeconnect.helpers.ThreadHelper
 import org.kde.kdeconnect.plugins.clipboard.ClipboardFloatingActivity
 import org.kde.kdeconnect.plugins.clipboard.ClipboardPlugin
 import org.kde.kdeconnect.plugins.runcommand.RunCommandActivity
 import org.kde.kdeconnect.plugins.runcommand.RunCommandPlugin
 import org.kde.kdeconnect.plugins.share.SendFileActivity
 import org.kde.kdeconnect.ui.MainActivity
+import org.kde.kdeconnect.ui.aurynk.AppStop
 import org.kde.kdeconnect_tp.R
 
 /**
@@ -259,6 +261,10 @@ class BackgroundService : Service() {
         networkCallback?.let { getSystemService<ConnectivityManager>()?.unregisterNetworkCallback(it) }
         networkCallback = null
         instance = null
+        // Stopping the providers only stops new connections; the user's Stop ends the open ones too
+        if (AppStop.isStopped(this)) {
+            ThreadHelper.runOnNewThread { KdeConnect.getInstance().devices.values.forEach(Device::disconnect) }
+        }
         super.onDestroy()
     }
 
@@ -318,6 +324,8 @@ class BackgroundService : Service() {
         }
 
         private fun startService(context: Context, intent: Intent) {
+            // Every way of starting comes through here, so a stop by the user holds
+            if (AppStop.isStopped(context)) return
             try {
                 ContextCompat.startForegroundService(context, intent)
             } catch (e: IllegalStateException) { // To catch ForegroundServiceStartNotAllowedException

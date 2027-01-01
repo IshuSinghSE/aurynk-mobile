@@ -79,7 +79,8 @@ fun PairingScreen(
     onNotificationSettingsClick: () -> Unit = {},
     onLocalNetworkPermissionClick: () -> Unit = {},
     onRefresh: () -> Unit = {},
-    onSettings: () -> Unit = {}
+    onSettings: () -> Unit = {},
+    onBack: (() -> Unit)? = null,
 ) {
     val lazyListState = rememberLazyListState()
     val pullRefreshState = rememberPullToRefreshState()
@@ -93,7 +94,8 @@ fun PairingScreen(
         onNotificationSettingsClick = onNotificationSettingsClick,
         onLocalNetworkPermissionClick = onLocalNetworkPermissionClick,
         onRefresh = onRefresh,
-        onSettings = onSettings
+        onSettings = onSettings,
+        onBack = onBack,
     )
 }
 
@@ -107,7 +109,8 @@ private fun PairingScreenContent(
     onNotificationSettingsClick: () -> Unit,
     onLocalNetworkPermissionClick: () -> Unit,
     onRefresh: () -> Unit = {},
-    onSettings: () -> Unit = {}
+    onSettings: () -> Unit = {},
+    onBack: (() -> Unit)? = null,
 ) {
     val empty = uiState.connected.isEmpty() && uiState.available.isEmpty() && uiState.remembered.isEmpty()
     val noWifi = !uiState.isWifiAvailable && uiState.connected.isEmpty() && uiState.available.isEmpty()
@@ -124,7 +127,7 @@ private fun PairingScreenContent(
         noWifi -> "Join the same network as your computer."
         !uiState.isTrustedNetwork -> stringResource(R.string.on_non_trusted_message)
         empty && !uiState.isRefreshing -> stringResource(R.string.pairing_description)
-        else -> "Keep this phone and your computer on the same Wi‑Fi."
+        else -> "Use the same Wi‑Fi."
     }
 
     PullToRefreshBox(
@@ -152,7 +155,7 @@ private fun PairingScreenContent(
             ) {
                 if (wide) {
                     Spacer(Modifier.height(12.dp))
-                    TopBar(onGear = onSettings)
+                    TopBar(onBack = onBack, onGear = onSettings)
                 }
                 Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(32.dp)) {
                     if (wide) Column(
@@ -166,7 +169,7 @@ private fun PairingScreenContent(
                     ) {
                         if (!wide) item {
                             Spacer(Modifier.height(16.dp))
-                            TopBar(onGear = onSettings)
+                            TopBar(onBack = onBack, onGear = onSettings)
                             hero()
                         }
                         if (!uiState.hasLocalNetworkPermission) item {

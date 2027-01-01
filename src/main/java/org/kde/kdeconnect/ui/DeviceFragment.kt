@@ -226,16 +226,12 @@ class DeviceFragment : BaseFragment<ActivityDeviceBinding>() {
                                     ownFingerprint = SslHelper.getCertificateHash(SslHelper.certificate),
                                     remoteFingerprint = SslHelper.getCertificateHash(device.certificate),
                                     protocolVersion = device.protocolVersion.toString(),
-                                    extraEntries = device.loadedPlugins.values.filterNot { it is PingPlugin }
-                                        .flatMap { it.getUiMenuEntries() }
-                                        .map { entry -> entry.name to { entry.onClick(requireActivity()) } },
                                     onShow = { sheet = it },
-                                    onFeatures = { startActivity(AurynkActivity.intent(requireContext(), AurynkActivity.FEATURES, deviceId)) },
-                                    onAppSettings = appSettings,
+                                    onSettings = appSettings,
                                     onUnpair = unpair,
                                 )
                                 PluginsScreen(
-                                    onBack = back,
+                                    onDevices = back,
                                     onGear = { sheet = DeviceSheet.Menu },
                                     deviceName = device.name,
                                     status = "Connected",
@@ -258,7 +254,7 @@ class DeviceFragment : BaseFragment<ActivityDeviceBinding>() {
                                     }
                                 )
                             } else {
-                                DeviceSheets(sheet, device.name, "", "", "", emptyList(), { sheet = it }, {}, appSettings, unpair)
+                                DeviceSheets(sheet, device.name, "", "", "", { sheet = it }, onUnpair = unpair)
                                 DeviceErrorScreen(
                                     connecting = connecting,
                                     title = "${device.name} is offline",
@@ -268,6 +264,7 @@ class DeviceFragment : BaseFragment<ActivityDeviceBinding>() {
                                     onBack = back,
                                     onSettings = appSettings,
                                     onUnpair = { sheet = DeviceSheet.Unpair },
+                                    home = true,
                                 )
                             }
                             }
@@ -321,6 +318,7 @@ class DeviceFragment : BaseFragment<ActivityDeviceBinding>() {
             }
 
             override fun pairingSuccessful() {
+                activity?.runOnUiThread { (activity as? MainActivity)?.rememberDevice(deviceId.orEmpty()) }
                 val accessibilityManager = requireContext().getSystemService<AccessibilityManager>()
                 if (accessibilityManager?.isEnabled == true) {
                     @Suppress("DEPRECATION")

@@ -7,6 +7,8 @@
 package org.kde.kdeconnect.ui
 
 import org.kde.kdeconnect.ui.aurynk.showSplash
+import org.kde.kdeconnect.ui.aurynk.AppStop
+import org.kde.kdeconnect.ui.aurynk.StoppedFragment
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
@@ -92,6 +94,25 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
             mDrawerLayout?.closeDrawer(mNavigationView)
         }
     }
+
+    /** Back from the list of computers returns to the home screen. */
+    private val listBackCallback = object : OnBackPressedCallback(false) {
+        override fun handleOnBackPressed() {
+            onDeviceSelected(homeDevice())
+        }
+    }
+
+    /** Whether the screen shown is a paired computer's, to leave it once it is unpaired. */
+    private var showingPaired = false
+
+    /** The computer the app opens to: the last one looked at, else a connected one, else any paired one. */
+    fun homeDevice(): String? {
+        val paired = KdeConnect.getInstance().devices.values.filter { it.isPaired }
+        val last = preferences.getString(STATE_SELECTED_DEVICE, null)
+        return (paired.firstOrNull { it.deviceId == last } ?: paired.firstOrNull { it.isReachable } ?: paired.firstOrNull())?.deviceId
+    }
+
+    fun rememberDevice(deviceId: String) = preferences.edit { putString(STATE_SELECTED_DEVICE, deviceId) }
 
     private val mainFragmentCallback = object : OnBackPressedCallback(false) {
         override fun handleOnBackPressed() {
@@ -190,7 +211,7 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
 
             !showScreenFromIntent(intent) -> {
                 Log.i(TAG, "Loading selected device from persistent storage")
-                onDeviceSelected(preferences.getString(STATE_SELECTED_DEVICE, null))
+                onDeviceSelected(homeDevice())
             }
         }
 
@@ -318,24 +339,40 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
 
     override fun onStart() {
         super.onStart()
+        AppStop.startIfOpened(this)
         BackgroundService.ForceRefreshConnections(applicationContext)
         KdeConnect.getInstance().addDeviceListChangedCallback("MainActivity") { runOnUiThread { updateDeviceList() } }
         updateDeviceList()
         onBackPressedDispatcher.addCallback(mainFragmentCallback)
         onBackPressedDispatcher.addCallback(closeDrawerCallback)
         if (mDrawerLayout == null) closeDrawerCallback.isEnabled = false
+        onBackPressedDispatcher.addCallback(listBackCallback)
+        val unpaired = showingPaired && KdeConnect.getInstance().getDevice(mCurrentDevice)?.isPaired != true
+        if (unpaired) {
+            onDeviceSelected(homeDevice())
+        } else if (AppStop.isStopped(this) != (currentFragment is StoppedFragment)) {
+            // Stopped or started from another screen, or by a phone restart, while this one was away
+            showCurrentScreen()
+        } else {
+            updateBack()
+        }
     }
+
+    /** Shows the selected screen again, after Stop or Start changed what that is. */
+    fun showCurrentScreen() = onDeviceSelected(mCurrentDevice)
 
     override fun onStop() {
         KdeConnect.getInstance().removeDeviceListChangedCallback("MainActivity")
         mainFragmentCallback.remove()
         closeDrawerCallback.remove()
+        listBackCallback.remove()
         super.onStop()
     }
 
     fun onDeviceSelected(deviceId: String?, fromDeviceList: Boolean = false) {
         mCurrentDevice = deviceId
-        preferences.edit { putString(STATE_SELECTED_DEVICE, deviceId) }
+        if (KdeConnect.getInstance().getDevice(deviceId)?.isPaired == true) rememberDevice(deviceId!!)
+        updateBack()
         if (deviceId != null) {
             mCurrentMenuEntry = deviceIdToMenuEntryId(deviceId)
             if (mCurrentMenuEntry == MENU_ENTRY_DEVICE_UNKNOWN) {
@@ -351,13 +388,18 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
         }
     }
 
+    private fun updateBack() {
+        showingPaired = KdeConnect.getInstance().getDevice(mCurrentDevice)?.isPaired == true
+        listBackCallback.isEnabled = mCurrentDevice == null && !AppStop.isStopped(this) && homeDevice() != null
+    }
+
     private val currentFragment: Fragment?
         get() = supportFragmentManager.findFragmentById(R.id.container)
 
     private fun setContentFragment(fragment: Fragment) {
         supportFragmentManager
             .beginTransaction()
-            .replace(R.id.container, fragment)
+            .replace(R.id.container, if (AppStop.isStopped(this)) StoppedFragment() else fragment)
             .commit()
     }
 

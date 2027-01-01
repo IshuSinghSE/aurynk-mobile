@@ -97,6 +97,8 @@ object Aurynk {
     val Blue = Color(0xFF7896FF)
     val Green = Color(0xFF50DC82)
     val Red = Color(0xFFFF6060)
+    /** For what can't be undone, such as Unpair: softer than [Red], which is for warnings. */
+    val Crimson = Color(0xFFFF8A94)
     val Amber = Color(0xFFFFB040)
     val Text = Color(0xFFF5F5F7)
     val SubText = Color(0xFFB9BCC9)
@@ -181,7 +183,7 @@ fun Headline(title: String, subtitle: String, extra: (@Composable () -> Unit)? =
 }
 
 @Composable
-fun PillButton(label: String, onClick: () -> Unit, primary: Boolean = false) {
+fun PillButton(label: String, onClick: () -> Unit, primary: Boolean = false, danger: Boolean = false) {
     val interaction = remember { MutableInteractionSource() }
     Button(
         onClick = onClick,
@@ -189,8 +191,16 @@ fun PillButton(label: String, onClick: () -> Unit, primary: Boolean = false) {
         modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp).rise(3).pressScale(interaction, 0.97f),
         shape = CircleShape,
         colors = ButtonDefaults.buttonColors(
-            containerColor = if (primary) Color.White else Aurynk.Fill,
-            contentColor = if (primary) Color(0xFF0B0B14) else Aurynk.Text,
+            containerColor = when {
+                danger -> Aurynk.Crimson.copy(alpha = 0.16f)
+                primary -> Color.White
+                else -> Aurynk.Fill
+            },
+            contentColor = when {
+                danger -> Aurynk.Crimson
+                primary -> Color(0xFF0B0B14)
+                else -> Aurynk.Text
+            },
         ),
     ) {
         Text(label, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
@@ -205,9 +215,9 @@ fun SectionTitle(text: String) {
 
 /** A row's title, with a small badge while the feature is still being tried out. */
 @Composable
-private fun RowTitle(title: String, beta: Boolean) {
+private fun RowTitle(title: String, beta: Boolean, color: Color = Aurynk.Text) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(title, Modifier.weight(1f, fill = false), color = Aurynk.Text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+        Text(title, Modifier.weight(1f, fill = false), color = color, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
         if (beta) Text(
             "BETA",
             Modifier.border(1.dp, Aurynk.SubText.copy(alpha = 0.5f), RoundedCornerShape(6.dp))
@@ -237,6 +247,7 @@ fun GlassRow(
     tint: Color? = null,
     beta: Boolean = false,
     chevron: Boolean = true,
+    color: Color = Aurynk.Text,
     onClick: (() -> Unit)? = null,
 ) {
     val inCard = LocalInCard.current
@@ -254,9 +265,9 @@ fun GlassRow(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        Icon(painterResource(icon), contentDescription = null, tint = Aurynk.Text, modifier = Modifier.size(22.dp))
+        Icon(painterResource(icon), contentDescription = null, tint = color, modifier = Modifier.size(22.dp))
         Column(Modifier.weight(1f)) {
-            RowTitle(title, beta)
+            RowTitle(title, beta, color)
             if (subtitle != null) Text(subtitle, color = Aurynk.SubText, fontSize = 13.sp, lineHeight = 18.sp)
         }
         // Only rows that lead somewhere, and are not warnings, point onwards
@@ -339,15 +350,16 @@ fun CircleButton(icon: Int, label: String, onClick: () -> Unit) {
 
 /** The only header: an optional back button, a title if the screen needs one, and actions. */
 @Composable
-fun TopBar(onBack: (() -> Unit)? = null, title: String = "", onAdd: (() -> Unit)? = null, onGear: (() -> Unit)? = null) {
+fun TopBar(onBack: (() -> Unit)? = null, title: String = "", onGear: (() -> Unit)? = null,
+           onDevices: (() -> Unit)? = null) {
     Row(
         modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         if (onBack != null) CircleButton(R.drawable.ic_aurynk_back, "Back", onBack)
+        if (onDevices != null) CircleButton(R.drawable.ic_aurynk_devices, "Computers", onDevices)
         Text(title, Modifier.weight(1f), color = Aurynk.Text, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-        if (onAdd != null) CircleButton(R.drawable.ic_aurynk_plus, "Pair new device", onAdd)
         if (onGear != null) CircleButton(R.drawable.ic_settings_white_32dp, "Settings", onGear)
     }
 }

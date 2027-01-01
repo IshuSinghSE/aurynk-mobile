@@ -31,12 +31,16 @@ fun DeviceErrorScreen(
     onSettings: () -> Unit,
     onUnpair: (() -> Unit)? = null,
     connecting: Boolean = false,
+    home: Boolean = false,
 ) {
     PullToRefreshBox(isRefreshing = isRefreshing, onRefresh = onRefresh, modifier = Modifier.fillMaxSize()) {
         val tint = if (connecting) Aurynk.Blue else Aurynk.Amber
         ScreenColumn(
             tint,
-            top = { TopBar(onBack = onBack, onGear = onSettings) },
+            top = {
+                if (home) TopBar(onDevices = onBack, onGear = onSettings)
+                else TopBar(onBack = onBack, onGear = onSettings)
+            },
             hero = {
                 if (connecting) {
                     Orb(R.drawable.ic_device_laptop_32dp, tint, pulse = true)
@@ -50,7 +54,7 @@ fun DeviceErrorScreen(
             Spacer(Modifier.weight(1f))
             if (!connecting) {
                 PillButton("Search again", onRefresh, primary = true)
-                if (onUnpair != null) PillButton("Unpair", onUnpair)
+                if (onUnpair != null) PillButton("Unpair", onUnpair, danger = true)
                 else PillButton("Back to computers", onBack)
             }
         }

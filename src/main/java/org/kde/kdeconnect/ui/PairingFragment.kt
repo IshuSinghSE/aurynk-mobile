@@ -153,6 +153,9 @@ class PairingFragment : BaseFragment<DevicesListBinding>() {
                             }
                         },
                         onRefresh = { viewModel.onRefresh() },
+                        onBack = (activity as? MainActivity)?.let { main ->
+                            main.homeDevice()?.let { home -> { main.onDeviceSelected(home) } }
+                        },
                         onSettings = { startActivity(AurynkActivity.intent(requireContext(), AurynkActivity.SETTINGS)) }
                     )
                 }
@@ -265,7 +268,7 @@ class PairingFragment : BaseFragment<DevicesListBinding>() {
     fun deviceClicked(device: Device) {
         (activity as? MainActivity)?.onDeviceSelected(
             device.deviceId,
-            !device.isPaired || !device.isReachable
+            !device.isPaired
         )
     }
 

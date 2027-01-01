@@ -33,12 +33,12 @@ fun PluginsScreen(
     onButtonClick: (Plugin.PluginUiButton) -> Unit,
     actionNeedPermissions: (plugin: Plugin) -> Unit,
     actionNeedOptionalPermissions: (plugin: Plugin) -> Unit,
-    onBack: () -> Unit,
+    onDevices: () -> Unit,
     onGear: () -> Unit,
 ) {
     ScreenColumn(
         Aurynk.Green,
-        top = { TopBar(onBack = onBack, onAdd = onBack, onGear = onGear) },
+        top = { TopBar(onDevices = onDevices, onGear = onGear) },
         hero = {
             Orb(R.drawable.ic_device_laptop_32dp, Aurynk.Green)
             Headline(deviceName, status, battery?.let { { BatteryLevel(it.currentCharge, it.isCharging) } })

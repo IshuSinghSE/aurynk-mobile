@@ -4,6 +4,16 @@
 
 package org.kde.kdeconnect.ui.aurynk
 
+import org.kde.kdeconnect.plugins.aurynk.WirelessDebuggingPlugin
+import kotlinx.coroutines.delay
+import android.content.ClipboardManager
+import android.content.ClipData
+import android.os.Handler
+import android.os.Looper
+import androidx.lifecycle.compose.LifecycleResumeEffect
+import org.kde.kdeconnect.helpers.security.SslHelper
+import org.kde.kdeconnect.ui.compose.screen.device.DeviceSheet
+import org.kde.kdeconnect.ui.compose.screen.device.DeviceSheets
 import org.kde.kdeconnect.ui.PluginSettingsActivity
 import org.kde.kdeconnect.ui.compose.components.CircleButton
 import androidx.compose.ui.unit.sp
@@ -132,7 +142,7 @@ private fun screenTransition(forward: Boolean): ContentTransform {
         (slideOutHorizontally(move) { -side * it / 4 } + fadeOut(tween(120)))
 }
 
-/** Aurynk's settings screens. [SETTINGS] and [FEATURES] are the two ways in. */
+/** Aurynk's settings screens. */
 class AurynkActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
@@ -155,19 +165,24 @@ class AurynkActivity : ComponentActivity() {
                         // Keeps each screen's scroll position and typed text while another is on top
                         saved.SaveableStateProvider(at) {
                             when (at.substringAfterLast('/')) {
-                                FEATURES, OPTIONS -> Features(deviceId, back)  { open(it) }
+                                OPTIONS -> ReceivedFiles(back)
                                 APPS -> AppFilter(deviceId, back)
                                 RENAME -> Rename(back)
                                 TRUSTED -> Trusted(back)
                                 BY_IP -> AddByIp(back)
                                 ABOUT -> About(back)
-                                else -> AppSettings(deviceId != null, back, open)
+                                else -> AppSettings(deviceId, back, open)
                             }
                         }
                     }
                 }
             }
         }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        AppStop.startIfOpened(this)
     }
 
     companion object {
@@ -263,8 +278,9 @@ private fun SearchBar(title: String, onBack: () -> Unit, open: Boolean, query: S
     }
 }
 
+/** Everything in one page: each computer's card, what all computers share, then the app itself. */
 @Composable
-private fun AppSettings(hasDevice: Boolean, onBack: () -> Unit, open: (String) -> Unit) {
+private fun AppSettings(selected: String?, onBack: () -> Unit, open: (String) -> Unit) {
     val context = LocalContext.current
     val export = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { uri ->
         if (uri != null) Thread {
@@ -273,7 +289,42 @@ private fun AppSettings(hasDevice: Boolean, onBack: () -> Unit, open: (String) -
             }
         }.start()
     }
+    var stopped by remember { mutableStateOf(AppStop.isStopped(context)) }
+    var stopping by remember { mutableStateOf(false) }
+    if (stopping) StopSheet({ stopping = false }) { stopped = true }
+
+    // Computers come, go and are unpaired while the page is open
+    var changed by remember { mutableIntStateOf(0) }
+    LifecycleResumeEffect(Unit) {
+        stopped = AppStop.isStopped(context)
+        changed++
+        val main = Handler(Looper.getMainLooper())
+        KdeConnect.getInstance().addDeviceListChangedCallback("AurynkSettings") { main.post { changed++ } }
+        onPauseOrDispose { KdeConnect.getInstance().removeDeviceListChangedCallback("AurynkSettings") }
+    }
+    val computers = remember(changed) {
+        KdeConnect.getInstance().devices.values.filter { it.isPaired }
+            .sortedWith(compareBy({ it.deviceId != selected }, { it.name }))
+    }
+
     Page("Settings", onBack) {
+        item {
+            GlassCard {
+                if (stopped) GlassRow(R.drawable.ic_aurynk_power, "Start Aurynk", "Stopped. Your computers can’t connect") {
+                    AppStop.start(context)
+                    stopped = false
+                } else GlassRow(R.drawable.ic_aurynk_power, "Stop Aurynk", "Disconnect until you open it again") {
+                    stopping = true
+                }
+            }
+        }
+        items(computers, key = { it.deviceId }) { computer ->
+            ComputerCard(computer, changed) { changed++ }
+        }
+        item { SectionTitle(if (computers.isEmpty()) "Received files" else "All computers") }
+        item { SharedCard(computers.firstOrNull(), open) }
+        item { SectionTitle("This phone") }
+        if (WirelessDebugging.supported) item { WirelessDebuggingCard() }
         item {
             GlassCard {
                 GlassRow(R.drawable.ic_aurynk_phone, "Phone name", DeviceHelper.getDeviceName(context)) { open("rename") }
@@ -286,7 +337,6 @@ private fun AppSettings(hasDevice: Boolean, onBack: () -> Unit, open: (String) -
                 }
                 GlassRow(R.drawable.ic_aurynk_network, "Trusted networks", "Limit discovery") { open("trusted") }
                 GlassRow(R.drawable.ic_aurynk_address, "Add by IP address", "When discovery fails") { open("ip") }
-                if (hasDevice) GlassRow(R.drawable.ic_aurynk_features, "Features", "What your computer can do") { open("features") }
                 GlassRow(R.drawable.ic_aurynk_logs, "Export logs", "For troubleshooting") { export.launch("aurynk-log.txt") }
                 GlassRow(R.drawable.ic_aurynk_about, "About", "Version, licences") { open("about") }
             }
@@ -294,43 +344,23 @@ private fun AppSettings(hasDevice: Boolean, onBack: () -> Unit, open: (String) -
     }
 }
 
+/** One computer: what it can do with this phone, and the pairing itself. */
 @Composable
-private fun Features(deviceId: String?, onBack: () -> Unit, open: (String) -> Unit) {
+private fun ComputerCard(device: Device, listChanged: Int, onChanged: () -> Unit) {
     val context = LocalContext.current
-    val device = deviceId?.let { KdeConnect.getInstance().getDevice(it) }
-    val app = remember { PreferenceManager.getDefaultSharedPreferences(context) }
+    var expanded by rememberSaveable(device.deviceId) { mutableStateOf(false) }
     var changed by remember { mutableIntStateOf(0) }
-
-    val folder = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
-        if (uri != null) {
-            ShareSettingsFragment.saveStorageLocationPreference(context, uri)
-            app.edit { putBoolean("share_destination_custom", true) }
-            changed++
-        }
-    }
-    val findPhone = remember { device?.let { savedSettings(context, it, "FindMyPhonePlugin") } }
-    val ringtoneKey = context.getString(R.string.findmyphone_preference_key_ringtone)
-    val ringtone = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
-        @Suppress("DEPRECATION")
-        val uri = result.data?.getParcelableExtra<Uri>(RingtoneManager.EXTRA_RINGTONE_PICKED_URI)
-        if (uri != null) findPhone?.edit { putString(ringtoneKey, uri.toString()) }
-    }
-    val flashKey = context.getString(R.string.findmyphone_preference_key_flashlight)
-    val camera = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        findPhone?.edit { putBoolean(flashKey, granted) }
-        changed++
-    }
-
+    var sheet by rememberSaveable(device.deviceId) { mutableStateOf(DeviceSheet.None) }
 
     // Browsing files needs its own access, asked for when the feature is switched on
-    val files = remember { device?.let { PluginFactory.instantiatePluginForDevice(context, "SftpPlugin", it) } }
+    val files = remember { PluginFactory.instantiatePluginForDevice(context, "SftpPlugin", device) }
     var askForFiles by remember { mutableStateOf(false) }
     val fileAccess = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
-        device?.reloadPluginsFromSettings()
+        device.reloadPluginsFromSettings()
         changed++
     }
     val allowFiles = {
-        if (device != null) fileAccess.launch(
+        fileAccess.launch(
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                 Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, Uri.parse("package:${context.packageName}"))
             } else {
@@ -350,80 +380,175 @@ private fun Features(deviceId: String?, onBack: () -> Unit, open: (String) -> Un
         PillButton("Not now", { askForFiles = false })
     }
 
-    @Composable
-    fun FeatureSwitch(key: String) {
-        val info = PluginFactory.getPluginInfo(key)
-        val enabled = remember(changed) { device?.isPluginEnabled(key) == true }
-        SwitchRow(info.displayName, info.description, enabled, leading = { RowIcon(featureIcon(key)) }, beta = key == "SftpPlugin") {
-            device?.setPluginEnabled(key, it)
-            changed++
-            if (it && key == "SftpPlugin" && files?.checkRequiredPermissions() == false) askForFiles = true
+    var asking by remember { mutableStateOf<Boolean?>(null) }
+    asking?.let { wanted ->
+        AurynkSheet(onDismiss = { asking = null }) {
+            Headline(
+                if (wanted) "Let ${device.name} control it?" else "Stop ${device.name} controlling it?",
+                if (wanted) "It will be able to turn wireless debugging on and off. Allow this only for a computer you own."
+                else "It will no longer be able to turn wireless debugging on or off.",
+            )
+            PillButton(if (wanted) "Allow" else "Stop", {
+                asking = null
+                if (wanted) device.setPluginEnabled("WirelessDebuggingPlugin", true)
+                WirelessDebuggingPlugin.setUserAllows(context, device.deviceId, wanted)
+                device.getPlugin(WirelessDebuggingPlugin::class.java)?.report()
+                changed++
+            }, primary = true)
+            PillButton("Cancel", { asking = null })
         }
     }
 
-    @Composable
-    fun FilesOptions() {
+    DeviceSheets(
+        sheet = sheet,
+        deviceName = device.name,
+        ownFingerprint = SslHelper.getCertificateHash(SslHelper.certificate),
+        remoteFingerprint = SslHelper.getCertificateHash(device.certificate),
+        protocolVersion = device.protocolVersion.toString(),
+        onShow = { sheet = it },
+        onUnpair = { device.unpair(); onChanged() },
+    )
+
+    GlassCard {
+        val reachable = remember(listChanged) { device.isReachable }
+        GlassRow(
+            device.iconDrawable, device.name,
+            (if (reachable) "Connected" else "Offline") + if (expanded) " · Tap to hide" else " · Tap to show",
+            chevron = false,
+        ) { expanded = !expanded }
+        AnimatedVisibility(expanded) {
+            Column {
+                HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = Color(0x1FFFFFFF))
+                // File access stays listed even when the computer can't browse, so it can always be switched off
+                PluginFactory.sortPluginList(device.supportedPlugins + "SftpPlugin").distinct().forEach { key ->
+                    val info = PluginFactory.getPluginInfo(key)
+                    val enabled = remember(changed) { device.isPluginEnabled(key) }
+                    if (key == "WirelessDebuggingPlugin") {
+                        // Usable only once the phone holds the permission, which the card further down explains
+                        if (WirelessDebugging.supported && WirelessDebugging.allowed(context)) {
+                            val lets = remember(changed) { enabled && WirelessDebuggingPlugin.userAllows(context, device.deviceId) }
+                            SwitchRow(info.displayName, info.description, lets, leading = { RowIcon(featureIcon(key)) }) { asking = it }
+                        }
+                        return@forEach
+                    }
+                    SwitchRow(info.displayName, info.description, enabled, leading = { RowIcon(featureIcon(key)) }, beta = key == "SftpPlugin") {
+                        device.setPluginEnabled(key, it)
+                        changed++
+                        if (it && key == "SftpPlugin" && files?.checkRequiredPermissions() == false) askForFiles = true
+                    }
+                    if (enabled && key == "ClipboardPlugin") remember { savedSettings(context, device, key) }?.let { clipboard ->
+                        val skip = context.getString(R.string.clipboard_preference_key_skip_sensitive)
+                        val on = remember(changed) { clipboard.getBoolean(skip, false) }
+                        SwitchRow("Skip passwords", "Don’t sync sensitive text", on, leading = { RowIcon(R.drawable.ic_aurynk_password) }) {
+                            clipboard.edit { putBoolean(skip, it) }
+                            changed++
+                        }
+                    }
+                    if (enabled && key == "SftpPlugin") {
+                        val allowed = remember(changed) { files?.checkRequiredPermissions() == true }
+                        GlassRow(R.drawable.ic_aurynk_folder, "File access", if (allowed) "Allowed" else "Not allowed yet") { allowFiles() }
+                    }
+                }
+                GlassRow(R.drawable.ic_aurynk_about, "Connection details", "Fingerprints and protocol") { sheet = DeviceSheet.Details }
+                GlassRow(R.drawable.ic_aurynk_close, "Unpair", "Forget this computer", color = Aurynk.Crimson) { sheet = DeviceSheet.Unpair }
+            }
+        }
+    }
+}
+
+/** Where received files go, and what else holds for every computer. [any] is one of them, if there is one. */
+@Composable
+private fun SharedCard(any: Device?, open: (String) -> Unit) {
+    val context = LocalContext.current
+    val app = remember { PreferenceManager.getDefaultSharedPreferences(context) }
+    var changed by remember { mutableIntStateOf(0) }
+
+    val folder = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+        if (uri != null) {
+            ShareSettingsFragment.saveStorageLocationPreference(context, uri)
+            app.edit { putBoolean("share_destination_custom", true) }
+            changed++
+        }
+    }
+    val findPhone = remember(any?.deviceId) { any?.let { savedSettings(context, it, "FindMyPhonePlugin") } }
+    val ringtoneKey = context.getString(R.string.findmyphone_preference_key_ringtone)
+    val ringtone = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        @Suppress("DEPRECATION")
+        val uri = result.data?.getParcelableExtra<Uri>(RingtoneManager.EXTRA_RINGTONE_PICKED_URI)
+        if (uri != null) findPhone?.edit { putString(ringtoneKey, uri.toString()) }
+    }
+    val flashKey = context.getString(R.string.findmyphone_preference_key_flashlight)
+    val camera = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        findPhone?.edit { putBoolean(flashKey, granted) }
+        changed++
+    }
+
+    GlassCard {
         val custom = remember(changed) { app.getBoolean("share_destination_custom", false) }
         GlassRow(R.drawable.ic_aurynk_folder, "Destination folder", if (custom) "Chosen folder" else "Downloads") {
             folder.launch(null)
         }
-        val on = remember(changed) { app.getBoolean("share_notification_preference", true) }
-        SwitchRow("Sound on receive", "Vibrate and play a sound", on, leading = { RowIcon(R.drawable.ic_aurynk_sound) }) {
+        val sound = remember(changed) { app.getBoolean("share_notification_preference", true) }
+        SwitchRow("Sound on receive", "Vibrate and play a sound", sound, leading = { RowIcon(R.drawable.ic_aurynk_sound) }) {
             app.edit { putBoolean("share_notification_preference", it) }
             changed++
         }
-    }
-
-    Page("Features", onBack) {
-        // Without a computer there are no features to switch, but received files still need a folder
-        if (device == null) {
-            item { GlassCard { FilesOptions() } }
-            return@Page
-        }
-        // File access stays listed even when the connected computer can't browse, so it can always be switched off
-        val (withOptions, plain) = PluginFactory.sortPluginList(device.supportedPlugins + "SftpPlugin")
-            .partition { it in setOf("SharePlugin", "ClipboardPlugin", "NotificationsPlugin", "FindMyPhonePlugin", "SftpPlugin") }
-        items(withOptions, key = { it }) { key ->
-            GlassCard {
-                FeatureSwitch(key)
-                val enabled = remember(changed) { device.isPluginEnabled(key) }
-                AnimatedVisibility(enabled) {
-                    Column {
-                        HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = Color(0x1FFFFFFF))
-                        when (key) {
-                            "SharePlugin" -> FilesOptions()
-                            "ClipboardPlugin" -> remember { savedSettings(context, device, key) }?.let { clipboard ->
-                                val skip = context.getString(R.string.clipboard_preference_key_skip_sensitive)
-                                val on = remember(changed) { clipboard.getBoolean(skip, false) }
-                                SwitchRow("Skip passwords", "Don’t sync sensitive text", on, leading = { RowIcon(R.drawable.ic_aurynk_password) }) {
-                                    clipboard.edit { putBoolean(skip, it) }
-                                    changed++
-                                }
-                            }
-                            "SftpPlugin" -> {
-                                val allowed = remember(changed) { files?.checkRequiredPermissions() == true }
-                                GlassRow(R.drawable.ic_aurynk_folder, "File access", if (allowed) "Allowed" else "Not allowed yet") {
-                                    allowFiles()
-                                }
-                            }
-                            "NotificationsPlugin" ->
-                                GlassRow(R.drawable.ic_aurynk_apps, "Notification apps", "Choose what is sent") { open("apps") }
-                            "FindMyPhonePlugin" -> if (findPhone != null) {
-                                GlassRow(R.drawable.ic_aurynk_ringtone, "Ringtone", "Choose a sound") {
-                                    ringtone.launch(Intent(RingtoneManager.ACTION_RINGTONE_PICKER))
-                                }
-                                val on = remember(changed) { findPhone.getBoolean(flashKey, false) }
-                                SwitchRow("Flash torch", "Needs camera permission", on, leading = { RowIcon(R.drawable.ic_aurynk_torch) }) {
-                                    if (it) camera.launch(Manifest.permission.CAMERA) else findPhone.edit { putBoolean(flashKey, false) }
-                                    changed++
-                                }
-                            }
-                        }
-                    }
-                }
+        if (any != null) GlassRow(R.drawable.ic_aurynk_apps, "Notification apps", "Choose what is sent") { open("apps") }
+        if (findPhone != null) {
+            GlassRow(R.drawable.ic_aurynk_ringtone, "Ringtone", "For finding this phone") {
+                ringtone.launch(Intent(RingtoneManager.ACTION_RINGTONE_PICKER))
+            }
+            val flash = remember(changed) { findPhone.getBoolean(flashKey, false) }
+            SwitchRow("Flash torch", "Needs camera permission", flash, leading = { RowIcon(R.drawable.ic_aurynk_torch) }) {
+                if (it) camera.launch(Manifest.permission.CAMERA) else findPhone.edit { putBoolean(flashKey, false) }
+                changed++
             }
         }
-        if (plain.isNotEmpty()) item { GlassCard { plain.forEach { FeatureSwitch(it) } } }
+    }
+}
+
+@Composable
+private fun ReceivedFiles(onBack: () -> Unit) {
+    Page("Received files", onBack) {
+        item { SharedCard(null) {} }
+    }
+}
+
+@Composable
+private fun WirelessDebuggingCard() {
+    val context = LocalContext.current
+    var allowed by remember { mutableStateOf(WirelessDebugging.allowed(context)) }
+    var on by remember { mutableStateOf(WirelessDebugging.isOn(context)) }
+    var stopped by remember { mutableStateOf(AppStop.isStopped(context)) }
+    // The permission comes from the Mac, and wireless debugging changes outside the app
+    LaunchedEffect(Unit) {
+        WirelessDebugging.apply(context)
+        while (true) {
+            allowed = WirelessDebugging.allowed(context)
+            on = WirelessDebugging.isOn(context)
+            stopped = AppStop.isStopped(context)
+            delay(1000)
+        }
+    }
+    GlassCard {
+        SwitchRow(
+            "Auto wireless debugging",
+            when {
+                !allowed -> "Allow this from Aurynk on your Mac first"
+                on && stopped -> "On, but paused while stopped"
+                on -> "Stays on after restarts and Wi-Fi changes"
+                else -> "Off. Keep it off while using banking apps"
+            },
+            checked = on,
+        ) { wanted ->
+            if (!allowed) return@SwitchRow
+            WirelessDebugging.set(context, wanted)
+            on = WirelessDebugging.isOn(context)
+        }
+        if (!allowed) GlassRow(R.drawable.ic_aurynk_logs, "Copy the command", "Or allow it yourself with adb") {
+            context.getSystemService(ClipboardManager::class.java)
+                .setPrimaryClip(ClipData.newPlainText("adb command", WirelessDebugging.grantCommand(context)))
+        }
     }
 }
 
@@ -663,11 +788,8 @@ private fun About(onBack: () -> Unit) {
         item {
             GlassCard {
                 GlassRow(R.drawable.ic_aurynk_phone, "Aurynk", "Version ${BuildConfig.VERSION_NAME}")
-                GlassRow(R.drawable.ic_aurynk_files, "Open source licences", "Built on KDE Connect (GPL). Icons by Lucide (ISC)") {
+                GlassRow(R.drawable.ic_aurynk_files, "Open source licences", "Source code and notices") {
                     context.startActivity(Intent(context, LicensesActivity::class.java))
-                }
-                GlassRow(R.drawable.ic_aurynk_source, "Source code", "This app is open source") {
-                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/IshuSinghSE/aurynk-mobile")))
                 }
             }
         }

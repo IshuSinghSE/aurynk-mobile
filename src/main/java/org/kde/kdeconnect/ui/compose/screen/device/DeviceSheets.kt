@@ -52,10 +52,8 @@ fun DeviceSheets(
     ownFingerprint: String,
     remoteFingerprint: String,
     protocolVersion: String,
-    extraEntries: List<Pair<String, () -> Unit>>,
     onShow: (DeviceSheet) -> Unit,
-    onFeatures: () -> Unit,
-    onAppSettings: () -> Unit,
+    onSettings: () -> Unit = {},
     onUnpair: () -> Unit,
 ) {
     if (sheet == DeviceSheet.None) return
@@ -64,11 +62,9 @@ fun DeviceSheets(
         when (sheet) {
             DeviceSheet.Menu -> {
                 Headline(deviceName, "Connected")
-                extraEntries.forEach { (name, action) -> PillButton(name, { close(); action() }) }
-                PillButton("Feature settings", { close(); onFeatures() })
+                PillButton("Settings", { close(); onSettings() })
                 PillButton("Connection details", { onShow(DeviceSheet.Details) })
-                PillButton("App settings", { close(); onAppSettings() })
-                PillButton("Unpair", { onShow(DeviceSheet.Unpair) })
+                PillButton("Unpair", { onShow(DeviceSheet.Unpair) }, danger = true)
             }
             DeviceSheet.Details -> {
                 Headline("Connection details", "Compare these with what your computer shows.")
@@ -85,7 +81,7 @@ fun DeviceSheets(
             }
             else -> {
                 Headline("Unpair $deviceName?", "You will need to pair again to use it.")
-                PillButton("Unpair", { close(); onUnpair() }, primary = true)
+                PillButton("Unpair", { close(); onUnpair() }, danger = true)
                 PillButton("Keep paired", close)
             }
         }
