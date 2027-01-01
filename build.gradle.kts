@@ -43,7 +43,7 @@ android {
         applicationId = "com.devindeed.aurynk.companion"
         minSdk = 24 // https://apilevels.com/
         targetSdk = 37
-        versionCode = 3
+        versionCode = 4
         versionName = "1.0.0"
         proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
     }
