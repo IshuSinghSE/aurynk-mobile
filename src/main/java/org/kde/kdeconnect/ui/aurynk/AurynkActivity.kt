@@ -788,7 +788,10 @@ private fun About(onBack: () -> Unit) {
         item {
             GlassCard {
                 GlassRow(R.drawable.ic_aurynk_phone, "Aurynk", "Version ${BuildConfig.VERSION_NAME}")
-                GlassRow(R.drawable.ic_aurynk_files, "Open source licences", "Source code and notices") {
+                GlassRow(R.drawable.ic_aurynk_network, "Website", "aurynk.vercel.app") {
+                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://aurynk.vercel.app")))
+                }
+                GlassRow(R.drawable.ic_aurynk_files, "Open source licences", "Notices and source code") {
                     context.startActivity(Intent(context, LicensesActivity::class.java))
                 }
             }

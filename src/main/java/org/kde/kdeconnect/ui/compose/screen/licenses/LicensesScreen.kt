@@ -105,9 +105,6 @@ fun LicensesScreen(onBack: () -> Unit) {
                 }
                 item {
                     GlassCard {
-                        GlassRow(R.drawable.ic_aurynk_network, "Website", "aurynk.vercel.app") {
-                            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://aurynk.vercel.app")))
-                        }
                         GlassRow(R.drawable.ic_aurynk_about, "GNU General Public License", "Aurynk is built on KDE Connect") {
                             notices?.let { reading = Reading("GNU GPL", it.gpl, source = true) }
                         }
